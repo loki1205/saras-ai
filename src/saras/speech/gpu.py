@@ -1,0 +1,120 @@
+"""`saras warm` / `cool` / `usage`: start and stop the Modal GPU container, guarded by the budget."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import re
+import subprocess
+import sys
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from ..logs import log, redact
+from ..settings import ConfigError, Settings
+from .budget import UsageLog
+
+APP_NAME = "saras-speech"
+APP_MODULE = "saras.speech.modal_app"
+_URL = re.compile(r"https://[\w.-]+\.modal\.run")
+
+
+class ModalError(RuntimeError):
+    pass
+
+
+@dataclass
+class CliResult:
+    code: int
+    output: str
+
+
+def run_modal_cli(args: list[str], env: dict[str, str]) -> CliResult:
+    """Run the `modal` command line. Replaced by a fake in tests."""
+    try:
+        p = subprocess.run([sys.executable, "-m", "modal", *args], env={**os.environ, **env},
+                           capture_output=True, text=True, timeout=1800)
+    except FileNotFoundError as e:  # pragma: no cover
+        raise ModalError("Python could not start Modal.") from e
+    return CliResult(p.returncode, (p.stdout or "") + (p.stderr or ""))
+
+
+def modal_env(s: Settings) -> dict[str, str]:
+    env = {"SARAS_GPU": s.gpu, "SARAS_GPU_IDLE_SECONDS": str(s.gpu_idle_seconds),
+           "SARAS_SPEECH_SECRET": s.speech_secret, "SARAS_VOICE_VOLUME": s.voice_volume}
+    if s.modal_token_id and s.modal_token_secret:
+        env.update(MODAL_TOKEN_ID=s.modal_token_id, MODAL_TOKEN_SECRET=s.modal_token_secret)
+    return env
+
+
+def speech_state_file(s: Settings):
+    return s.state_dir / "speech.json"
+
+
+def saved_url(s: Settings) -> str:
+    """The websocket URL of the deployed app: from saras.toml, else the one `saras warm` saved."""
+    if s.modal_url:
+        return s.modal_url
+    f = speech_state_file(s)
+    if f.is_file():
+        return json.loads(f.read_text()).get("url", "")
+    return ""
+
+
+def to_ws_url(url: str) -> str:
+    return re.sub(r"^http", "ws", url.rstrip("/"), count=1) + "/ws"
+
+
+async def warm(
+    s: Settings,
+    cli: Callable[[list[str], dict[str, str]], CliResult] = run_modal_cli,
+    wait_ready: Callable[[str], object] | None = None,
+) -> str:
+    """Deploy (a no-op when unchanged) and start the container. Refuses when over budget."""
+    if not s.speech_secret:
+        raise ConfigError("SARAS_SPEECH_SECRET is not set. Put a long random string in .env (see docs/speech.md).")
+    usage = UsageLog.for_settings(s)
+    usage.check()  # raises BudgetExceeded before anything is started
+    res = await asyncio.to_thread(cli, ["deploy", "-m", APP_MODULE], modal_env(s))
+    if res.code != 0:
+        raise ModalError("modal deploy failed:\n" + redact(res.output.strip()[-1500:], s.secrets))
+    m = _URL.findall(res.output)
+    url = to_ws_url(m[-1]) if m else saved_url(s)
+    if not url:
+        raise ModalError("Deployed, but could not find the app's URL in Modal's output. Set [speech] modal_url.")
+    speech_state_file(s).parent.mkdir(parents=True, exist_ok=True)
+    speech_state_file(s).write_text(json.dumps({"url": url}))
+    usage.start()
+    log.info("GPU container starting (%s)", s.gpu)
+    if wait_ready is not None:
+        await wait_ready(url)  # type: ignore[misc]
+    else:
+        await _wait_ready(s, url)
+    usage.activity()
+    return url
+
+
+async def _wait_ready(s: Settings, url: str) -> None:
+    from .client import ModalSpeechService
+
+    svc = ModalSpeechService(url, s.speech_secret, connect_timeout=600)
+    try:
+        await svc._connect()
+    finally:
+        await svc.close()
+
+
+async def cool(s: Settings, cli: Callable[[list[str], dict[str, str]], CliResult] = run_modal_cli) -> None:
+    """Stop the container at once."""
+    res = await asyncio.to_thread(cli, ["app", "stop", APP_NAME], modal_env(s))
+    UsageLog.for_settings(s).end()  # record the end even if Modal says it was already stopped
+    if res.code != 0 and "not found" not in res.output.lower():
+        raise ModalError("modal app stop failed:\n" + redact(res.output.strip()[-1500:], s.secrets))
+
+
+def format_usage(s: Settings) -> str:
+    u = UsageLog.for_settings(s).month_usage()
+    return (f"{u.month}: {u.sessions} GPU session(s), {u.hours:.2f} h, estimated ${u.estimated_usd:.2f} "
+            f"of ${u.limit_usd:.2f} limit ({s.gpu} at ${s.gpu_hourly_usd:.2f}/h). "
+            "An estimate from Saras's own records, not Modal's bill: check modal.com/settings/usage.")
