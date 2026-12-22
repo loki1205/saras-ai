@@ -33,3 +33,13 @@ cost_cap_usd = 0.50          # per meeting; past this Saras only defers
 max_chime_ins = 3            # times per meeting Saras may speak up unprompted
 # input_usd_per_mtok = 0.30  # prices per million tokens, used only for the cost estimate
 # output_usd_per_mtok = 2.50
+
+[github]
+# The ONLY repos Saras reads (`saras repos add owner/name` edits this line). Activity anywhere else is ignored.
+repos = []
+# user = "your-github-login"   # found from the token when empty
+
+[work]
+working_days = ["mon", "tue", "wed", "thu", "fri"]  # the update covers since the last of these (Monday: Friday to Sunday)
+context_days = 14                                   # days of activity and notes the brain sees
+# update_path = "update.md"                         # where `saras prepare` writes, and Saras reads, the update

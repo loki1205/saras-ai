@@ -20,6 +20,7 @@ from .speech import gpu
 from .speech.budget import BudgetExceeded
 from .speech.client import SpeechError
 from .brain.llm import LLMError
+from .work.github import GitHubError
 from .speech.voice import ModalVolumeStore, VoiceSampleError, set_voice
 from .types import JoinMode
 
@@ -76,8 +77,26 @@ def build_parser() -> argparse.ArgumentParser:
     a.add_argument("url")
     a.add_argument("--guest", action="store_true")
     a.add_argument("--update", type=Path, default=Path("update.md"), help="the update to give (default: update.md)")
-    a.add_argument("--notes", type=Path, default=Path("notes.md"), help="notes and wishes for this meeting (default: notes.md)")
     a.add_argument("--local", action="store_true", help="laptop mode: faster-whisper small + Kokoro, no Modal")
+
+    rp = sub.add_parser("repos", help="the GitHub repos Saras may read (nothing else is ever read)")
+    rsub = rp.add_subparsers(dest="repos_command", required=True)
+    for name in ("add", "remove"):
+        rsub.add_parser(name).add_argument("repo", help="owner/name")
+    rsub.add_parser("list")
+
+    n = sub.add_parser("note", help="add a note (context or wishes for meetings); --blocker keeps it active until cleared")
+    n.add_argument("text", nargs="?", help="the note")
+    n.add_argument("--blocker", action="store_true", help="mark as a blocker")
+    n.add_argument("--clear", type=int, metavar="ID", help="clear a blocker note")
+    ns = sub.add_parser("notes", help="list notes")
+    ns.add_argument("--days", type=int, default=14)
+
+    pr = sub.add_parser("prepare", help="write the Yesterday / Today / Blockers update to update.md")
+    pr.add_argument("--for", dest="for_time", metavar="TIME", help="meeting time (HH:MM): wait and prepare an hour before it")
+    pr.add_argument("--out", type=Path, help="where to write the update (default: update.md)")
+    pr.add_argument("--force", action="store_true", help="overwrite update.md even if you edited it")
+    sub.add_parser("context", help="print the work context the brain will see")
     return p
 
 
@@ -111,14 +130,24 @@ async def _attend(settings: Settings, args) -> int:
     from .brain.attend import Attend, read_text
     from .brain.llm import GeminiLLM
 
+    from .work.prepare import work_context
+    from .work.update import read_update
+
     if not args.update.is_file():
         print(f"saras: no update at {args.update}; Saras will have nothing to report (write one, or pass --update).", file=sys.stderr)
     llm = GeminiLLM(settings.require_gemini_key(), settings.gemini_model)
+    store, reader = _work_sources(settings)
+    try:
+        context = await work_context(settings, reader, store)  # rebuilt now, as Saras joins
+    finally:
+        store.close()
+        if reader is not None and hasattr(reader.fetch, "close"):
+            await reader.fetch.close()
     adapter = GoogleMeetAdapter(settings)
     mode = JoinMode.GUEST if args.guest else JoinMode.SIGNED_IN
     loop = asyncio.get_running_loop()
     attend = Attend(adapter, make_speech(settings, args.local), llm, settings,
-                    read_text(args.update), read_text(args.notes))
+                    read_update(args.update), "", context)
     for sig in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(sig, lambda: asyncio.ensure_future(attend.session.close("interrupted")))
     try:
@@ -130,6 +159,85 @@ async def _attend(settings: Settings, args) -> int:
           f"was interrupted {record.interruptions} times. Cost ~${record.cost.get('usd', 0):.4f}"
           + (f", median reply latency {lat[len(lat) // 2]:.2f}s" if lat else "") + f".\nRecord: {attend.record_path}")
     return 1 if attend.session.failure else 0
+
+
+def _work_sources(settings: Settings):
+    """The notes store, and a GitHub reader when a token and repos are set up (otherwise None)."""
+    from .work.github import new_reader_sync
+    from .work.notes import NotesStore
+
+    store = NotesStore(settings.notes_db)
+    reader = new_reader_sync(settings) if settings.github_token and settings.github_repos else None
+    return store, reader
+
+
+async def _close_reader(reader) -> None:
+    if reader is not None and hasattr(reader.fetch, "close"):
+        await reader.fetch.close()
+
+
+async def _prepare(settings: Settings, args) -> int:
+    from .work.prepare import local_now, parse_for, prepare, prepare_for
+    from .brain.llm import GeminiLLM
+
+    llm = GeminiLLM(settings.require_gemini_key(), settings.gemini_model)
+    store, reader = _work_sources(settings)
+    try:
+        kw = {"path": args.out, "force": args.force}
+        if args.for_time:
+            meeting = parse_for(args.for_time, local_now(settings.owner.time_zone))
+            res = await prepare_for(settings, reader, store, llm, meeting, **kw)
+        else:
+            res = await prepare(settings, reader, store, llm, **kw)
+    finally:
+        store.close()
+        await _close_reader(reader)
+        await llm.close()
+    if res.kept_edit:
+        print(f"{res.path} has your edits, so it was left as it is (use --force to rewrite it).")
+    else:
+        print(f"Wrote {res.path}")
+        if not res.github_ok:
+            print("GitHub could not be reached, so the update uses your notes only.")
+    print("\n" + res.text)
+    return 0
+
+
+async def _context(settings: Settings) -> int:
+    from .work.prepare import work_context
+
+    store, reader = _work_sources(settings)
+    try:
+        print(await work_context(settings, reader, store))
+    finally:
+        store.close()
+        await _close_reader(reader)
+    return 0
+
+
+def _notes_command(settings: Settings, args) -> int:
+    from .work.notes import NotesStore
+    from .work.window import local_now
+
+    store = NotesStore(settings.notes_db)
+    try:
+        if args.command == "note":
+            if args.clear is not None:
+                n = store.clear(args.clear)
+                print(f"Cleared blocker {n.id}: {n.text}")
+            else:
+                if not args.text:
+                    raise ValueError("Write the note text, e.g. saras note \"deploy is waiting on infra\".")
+                n = store.add(args.text, args.blocker)
+                print(f"Saved {'blocker ' if n.blocker else 'note '}{n.id}.")
+            return 0
+        tz = local_now(settings.owner.time_zone).tzinfo
+        for n in store.recent(args.days):
+            flag = " [blocker" + (", cleared]" if n.cleared else ", active]") if n.blocker else ""
+            print(f"{n.id:>4}  {n.created.astimezone(tz):%Y-%m-%d %H:%M}{flag}  {n.text}")
+        return 0
+    finally:
+        store.close()
 
 
 async def _voice_test(settings: Settings, args) -> int:
@@ -207,6 +315,24 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"Voice sample accepted ({r.seconds:.0f}s, {r.rms_dbfs:.0f} dBFS) and stored in the private Modal volume '{settings.voice_volume}'.")
                 return 0
             return asyncio.run(_voice_test(settings, args))
+        if args.command == "repos":
+            from .work.repos import add_repo, config_file, read_repos, remove_repo
+
+            cfg = config_file(args.config)
+            if args.repos_command == "add":
+                repos = add_repo(cfg, args.repo)
+            elif args.repos_command == "remove":
+                repos = remove_repo(cfg, args.repo)
+            else:
+                repos = read_repos(cfg)
+            print("\n".join(repos) if repos else "No repos chosen yet. Add one with: saras repos add owner/name")
+            return 0
+        if args.command in ("note", "notes"):
+            return _notes_command(settings, args)
+        if args.command == "context":
+            return asyncio.run(_context(settings))
+        if args.command == "prepare":
+            return asyncio.run(_prepare(settings, args))
         if args.command == "leave":
             asyncio.run(call_control(settings, "POST", "/leave"))
             print("Leaving the call.")
@@ -221,7 +347,7 @@ def main(argv: list[str] | None = None) -> int:
             return asyncio.run(_join(settings, args.url, mode))
         if args.command == "test-call":
             return asyncio.run(_test_call(settings, args))
-    except (ConfigError, NoCurrentCall, BudgetExceeded, SpeechError, LLMError, VoiceSampleError, gpu.ModalError, ValueError, RuntimeError, TimeoutError) as e:
+    except (ConfigError, NoCurrentCall, BudgetExceeded, SpeechError, LLMError, GitHubError, VoiceSampleError, gpu.ModalError, ValueError, RuntimeError, TimeoutError) as e:
         print(f"saras: {e}", file=sys.stderr)
         return 1
     return 0

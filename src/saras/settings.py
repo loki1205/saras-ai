@@ -55,6 +55,14 @@ class Settings:
     max_chime_ins: int = 3
     gemini_input_usd_per_mtok: float = 0.30  # used only for the cost estimate
     gemini_output_usd_per_mtok: float = 2.50
+    # work context (Story 4)
+    github_token: str = field(default="", repr=False)  # fine-grained, read-only
+    github_repos: tuple[str, ...] = ()  # the only repos Saras ever reads
+    github_user: str = ""  # login; found from the token when empty
+    working_days: tuple[int, ...] = (0, 1, 2, 3, 4)  # Monday=0
+    context_days: int = 14
+    max_context_tokens: int = 4000
+    update_path: Path = Path("update.md")
     realtime_host: str = "0.0.0.0"
     realtime_port: int = 8765
     realtime_public_url: str = "ws://host.docker.internal:8765"
@@ -68,17 +76,41 @@ class Settings:
 
     @property
     def secrets(self) -> list[str]:
-        return [s for s in (self.attendee_api_key, self.speech_secret, self.modal_token_id, self.modal_token_secret, self.gemini_api_key) if s]
+        return [s for s in (self.attendee_api_key, self.speech_secret, self.modal_token_id, self.modal_token_secret, self.gemini_api_key, self.github_token) if s]
 
     def require_gemini_key(self) -> str:
         if not self.gemini_api_key:
             raise ConfigError("GEMINI_API_KEY is not set. Put it in .env (see OWNER-SETUP.md, section C4).")
         return self.gemini_api_key
 
+    def require_github_token(self) -> str:
+        if not self.github_token:
+            raise ConfigError("SARAS_GITHUB_TOKEN is not set. Put it in .env (see OWNER-SETUP.md, section C5).")
+        return self.github_token
+
+    @property
+    def notes_db(self) -> Path:
+        return self.state_dir / "notes.db"
+
     def require_api_key(self) -> str:
         if not self.attendee_api_key:
             raise ConfigError("ATTENDEE_API_KEY is not set. Put it in .env (see docs/attendee.md).")
         return self.attendee_api_key
+
+
+DAY_NAMES = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+
+
+def parse_working_days(values) -> tuple[int, ...]:
+    days = []
+    for v in values:
+        key = str(v).strip().lower()[:3]
+        if key not in DAY_NAMES:
+            raise ConfigError(f"[work] working_days: {v!r} is not a day (use mon, tue, ...).")
+        days.append(DAY_NAMES.index(key))
+    if not days:
+        raise ConfigError("[work] working_days must not be empty.")
+    return tuple(sorted(set(days)))
 
 
 def parse_env_file(path: Path) -> dict[str, str]:
@@ -151,6 +183,17 @@ def load_settings(
                             ("output_usd_per_mtok", "gemini_output_usd_per_mtok", float)]:
         if key in br:
             kwargs[attr] = cast(br[key])
+    gh, wk = data.get("github", {}), data.get("work", {})
+    if "repos" in gh:
+        kwargs["github_repos"] = tuple(str(x) for x in gh["repos"])
+    if "user" in gh:
+        kwargs["github_user"] = str(gh["user"])
+    if "working_days" in wk:
+        kwargs["working_days"] = parse_working_days(wk["working_days"])
+    if "context_days" in wk:
+        kwargs["context_days"] = int(wk["context_days"])
+    if "update_path" in wk:
+        kwargs["update_path"] = Path(wk["update_path"])
     if merged.get("SARAS_STATE_DIR"):
         kwargs["state_dir"] = Path(merged["SARAS_STATE_DIR"])
     return Settings(
@@ -160,5 +203,6 @@ def load_settings(
         modal_token_id=merged.get("MODAL_TOKEN_ID", ""),
         modal_token_secret=merged.get("MODAL_TOKEN_SECRET", ""),
         gemini_api_key=merged.get("GEMINI_API_KEY", ""),
+        github_token=merged.get("SARAS_GITHUB_TOKEN", ""),
         **kwargs,
     )

@@ -55,9 +55,19 @@ saras cool                                       # stop the GPU now; `saras usag
 ## The brain (Story 3)
 
 ```bash
-echo "Finished the login fix. Working on CI today." > update.md   # and optional notes.md
 saras attend https://meet.google.com/abc-defg-hij --guest         # see docs/brain.md
 ```
+
+## Work context (Story 4)
+
+```bash
+saras repos add owner/name       # the only repos Saras reads (token: SARAS_GITHUB_TOKEN, read-only)
+saras note "if the deploy comes up, say infra is blocking it"
+saras note --blocker "waiting on the API keys"   # stays until: saras note --clear <id>
+saras prepare [--for 10:00]      # writes update.md (Yesterday / Today / Blockers); `saras context` shows what the brain knows
+```
+
+See `docs/work-context.md`.
 
 ## Stories
 
