@@ -31,6 +31,7 @@ class Deferred:
 @dataclass
 class MeetingRecord:
     url: str = ""
+    title: str = ""  # meeting title when known; the briefing falls back to the link
     owner: str = ""
     started_at: str = field(default_factory=lambda: datetime.now().astimezone().isoformat(timespec="seconds"))
     ended_at: str = ""
@@ -72,3 +73,17 @@ class MeetingRecord:
         path = directory / f"{stamp}-{slug}.json"
         path.write_text(json.dumps(self.to_dict(), indent=2, ensure_ascii=False))
         return path
+
+    @classmethod
+    def from_dict(cls, d: dict) -> MeetingRecord:
+        known = {f for f in cls.__dataclass_fields__}
+        r = cls(**{k: v for k, v in d.items() if k in known and k not in ("transcript", "said", "deferred", "requests")})
+        r.transcript = [Utterance(**u) for u in d.get("transcript", [])]
+        r.said = [Said(**x) for x in d.get("said", [])]
+        r.deferred = [Deferred(**x) for x in d.get("deferred", [])]
+        r.requests = [Deferred(**x) for x in d.get("requests", [])]
+        return r
+
+    @classmethod
+    def load(cls, path: Path) -> MeetingRecord:
+        return cls.from_dict(json.loads(Path(path).read_text()))
