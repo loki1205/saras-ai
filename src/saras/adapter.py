@@ -5,7 +5,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from collections.abc import AsyncIterable, AsyncIterator, Iterable
 
-from .types import AudioFrame, Caption, JoinMode, Participant, ParticipantEvent, StatusEvent
+from .types import AudioFrame, Caption, ChatMessage, JoinMode, Participant, ParticipantEvent, StatusEvent
 
 PcmSource = AsyncIterable[bytes] | Iterable[bytes] | bytes
 
@@ -70,3 +70,12 @@ class MeetingAdapter(ABC):
 
     @abstractmethod
     async def send_chat(self, text: str) -> None: ...
+
+    def chat_messages(self) -> AsyncIterator[ChatMessage]:
+        """What other people type into the meeting chat. Platforms that cannot read the chat give nothing."""
+
+        async def nothing() -> AsyncIterator[ChatMessage]:
+            return
+            yield  # pragma: no cover
+
+        return nothing()

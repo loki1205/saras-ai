@@ -31,6 +31,7 @@ class FakeBot:
         self.state = "joining"
         self.events: list[dict] = []
         self.chats: list[str] = []
+        self.incoming_chats: list[dict] = []  # what other participants typed
         self.left = False
         self.transcript: list[dict] = []
         self.participant_events: list[dict] = []
@@ -65,6 +66,7 @@ class FakeAttendee:
         r.add_post("/api/v1/bots/{id}/leave", self._leave)
         r.add_post("/api/v1/bots/{id}/send_chat_message", self._chat)
         r.add_get("/api/v1/bots/{id}/transcript", self._transcript)
+        r.add_get("/api/v1/bots/{id}/chat_messages", self._chat_messages)
         r.add_get("/api/v1/bots/{id}/participant_events", self._pevents)
         self._runner = web.AppRunner(app)
         await self._runner.setup()
@@ -97,6 +99,10 @@ class FakeAttendee:
         self.last_bot.transcript.append(
             {"speaker_name": speaker, "timestamp_ms": ts_ms, "duration_ms": dur_ms, "transcription": {"transcript": text}}
         )
+
+    def chat(self, sender: str, text: str) -> None:
+        b = self.last_bot
+        b.incoming_chats.append({"id": f"c{len(b.incoming_chats)}", "sender_name": sender, "text": text})
 
     def participant(self, name: str, kind: str = "join") -> None:
         b = self.last_bot
@@ -212,6 +218,9 @@ class FakeAttendee:
         b = self._bot(request)
         b.chats.append((await request.json())["message"])
         return web.json_response({})
+
+    async def _chat_messages(self, request: web.Request) -> web.Response:
+        return web.json_response({"results": self._bot(request).incoming_chats, "next": None})
 
     async def _transcript(self, request: web.Request) -> web.Response:
         return web.json_response(self._bot(request).transcript)

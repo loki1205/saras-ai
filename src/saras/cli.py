@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import os
 import signal
 import subprocess
 import sys
@@ -48,6 +49,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("wav", type=Path)
 
     sub.add_parser("leave", help="leave the current call")
+    sub.add_parser("pause", help="Saras stops speaking and recording but stays in the meeting")
+    sub.add_parser("resume", help="Saras speaks and records again after a pause")
+    sub.add_parser("stop-notes", help="Saras stops recording and keeping a transcript for the rest of the meeting")
 
     t = sub.add_parser("test-call", help="join, record, play a WAV, leave")
     t.add_argument("url")
@@ -145,13 +149,13 @@ async def _echo_call(settings: Settings, args) -> int:
 
 
 async def attend_url(settings: Settings, url: str, mode: JoinMode, update_path: Path, local: bool, title: str = "",
-                     signals: bool = True, on_start=None):
+                     signals: bool = True, on_start=None, force_notetaker: bool = False):
     """Join `url`, take part, leave, and send the briefing. Used by `saras attend` and by the daemon."""
     from .brain.attend import Attend, read_text
     from .brain.llm import GeminiLLM
 
     from .work.prepare import work_context
-    from .work.update import read_update
+    from .work.update import clear_cancel, spoken_update
 
     if not update_path.is_file():
         print(f"saras: no update at {update_path}; Saras will have nothing to report (write one, or pass --update).", file=sys.stderr)
@@ -164,10 +168,12 @@ async def attend_url(settings: Settings, url: str, mode: JoinMode, update_path: 
         if reader is not None and hasattr(reader.fetch, "close"):
             await reader.fetch.close()
     adapter = GoogleMeetAdapter(settings)
-    attend = Attend(adapter, make_speech(settings, local), llm, settings, read_update(update_path), "", context,
-                    presence_settle_s=2.0, title=title)
+    attend = Attend(adapter, make_speech(settings, local), llm, settings, spoken_update(update_path), "", context,
+                    presence_settle_s=2.0, title=title, force_notetaker=force_notetaker)
     if on_start:
         on_start(attend)
+    control = ControlServer(attend.session, settings, live=attend.live)  # `saras pause`, `resume`, `stop-notes`, `leave`
+    await control.start(url)
     if signals:
         loop = asyncio.get_running_loop()
         for sig in (signal.SIGINT, signal.SIGTERM):
@@ -175,7 +181,9 @@ async def attend_url(settings: Settings, url: str, mode: JoinMode, update_path: 
     try:
         await attend.run(url, mode)
     finally:
+        await control.stop()
         await adapter.client.close()
+        clear_cancel(update_path)  # a cancelled update applied to this meeting only
     await _send_briefing(settings, attend.record_path)
     return attend
 
@@ -332,6 +340,25 @@ async def _voice_test(settings: Settings, args) -> int:
     return 0
 
 
+async def _start_page(settings: Settings, store, runner, args):
+    """The local page (Story 7), served from the daemon on 127.0.0.1. A busy port is a warning, not a stop."""
+    from .speech.voice import ModalVolumeStore
+    from .web.app import WebContext
+    from .web.server import WebServer
+
+    ctx = WebContext(settings, store, Path(args.config or os.environ.get("SARAS_CONFIG") or "saras.toml"),
+                     live=lambda: runner.live, voice_store=lambda: ModalVolumeStore(settings),
+                     speech=lambda: make_speech(settings, args.local),
+                     regenerate=runner.regenerate if settings.gemini_api_key else None)
+    web = WebServer(ctx, settings.ui_port)
+    try:
+        await web.start()
+    except (OSError, RuntimeError, SystemExit) as e:
+        print(f"saras: the page could not start on port {settings.ui_port} ({e}); change [ui] port in saras.toml. Meetings still run.", file=sys.stderr)
+        return None
+    return web
+
+
 async def _daemon(settings: Settings, args) -> int:
     from .auto.daemon import Daemon
     from .auto.gcal import GoogleCalendar
@@ -349,16 +376,22 @@ async def _daemon(settings: Settings, args) -> int:
     if not (settings.gmail_address and settings.gmail_app_password):
         print("saras: Gmail is not set up (see OWNER-SETUP.md, C6): briefings and skip notices cannot be emailed.", file=sys.stderr)
     store = JobStore(settings.jobs_db)
-    daemon = Daemon(settings, store, api, RealRunner(settings, args.local), notify=make_notifier(settings))
+    runner = RealRunner(settings, args.local)
+    daemon = Daemon(settings, store, api, runner, notify=make_notifier(settings))
+    web = await _start_page(settings, store, runner, args)
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(sig, stop.set)
+    if web is not None:
+        print(f"Your page: http://localhost:{web.port}  (this computer only)")
     print("Saras is running. It reads its calendar every "
           f"{settings.calendar_poll_minutes:g} minutes and attends the meetings it is invited to. Ctrl-C to stop.")
     try:
         await daemon.run(stop)
     finally:
+        if web is not None:
+            await web.stop()
         if api is not None:
             await api.close()
         store.close()
@@ -478,6 +511,11 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.command == "prepare":
             return asyncio.run(_prepare(settings, args))
+        if args.command in ("pause", "resume", "stop-notes"):
+            asyncio.run(call_control(settings, "POST", f"/{args.command}"))
+            print({"pause": "Paused: Saras is not speaking or recording.", "resume": "Resumed.",
+                   "stop-notes": "Notes stopped for the rest of the meeting."}[args.command])
+            return 0
         if args.command == "leave":
             asyncio.run(call_control(settings, "POST", "/leave"))
             print("Leaving the call.")

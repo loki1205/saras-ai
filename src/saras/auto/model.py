@@ -32,6 +32,8 @@ class Meeting:
     reason: str = ""
     accepted: bool = False
     notified: bool = False
+    join_mode: str = "signed_in"  # "signed_in" | "guest": chosen on the Upcoming page
+    notetaker_only: bool = False  # the owner chose that Saras never speaks in this meeting
 
     def when(self, time_zone: str) -> str:
         return datetime.fromtimestamp(self.start, ZoneInfo(time_zone)).strftime("%a %d %b %H:%M")

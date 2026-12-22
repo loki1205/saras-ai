@@ -67,6 +67,19 @@ class AttendeeClient:
     async def transcript(self, bot_id: str) -> list[dict]:
         return await self._request("GET", f"/bots/{bot_id}/transcript")
 
+    async def chat_messages(self, bot_id: str) -> list[dict]:
+        """Chat messages seen in the meeting (cursor-paginated like participant events)."""
+        out: list[dict] = []
+        res = await self._request("GET", f"/bots/{bot_id}/chat_messages")
+        for _ in range(50):
+            if not isinstance(res, dict):
+                return out + list(res)
+            out += res.get("results", [])
+            if not res.get("next"):
+                break
+            res = await self._request("GET", res["next"])
+        return out
+
     async def participant_events(self, bot_id: str) -> list[dict]:
         """All participant events (the API is cursor-paginated: follow `next`)."""
         out: list[dict] = []

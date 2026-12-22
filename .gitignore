@@ -10,3 +10,5 @@ recordings/
 *.egg-info/
 .env.*
 !.env.example
+ui/node_modules/
+ui/dist/

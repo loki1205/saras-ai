@@ -14,6 +14,7 @@ from .settings import Settings
 from .types import (
     AudioFrame,
     Caption,
+    ChatMessage,
     EventBus,
     JoinMode,
     Participant,
@@ -63,6 +64,8 @@ class GoogleMeetAdapter(MeetingAdapter):
         self._status: EventBus[StatusEvent] = EventBus()
         self._captions: EventBus[Caption] = EventBus()
         self._pevents: EventBus[ParticipantEvent] = EventBus()
+        self._chat: EventBus[ChatMessage] = EventBus()
+        self._seen_chats: set = set()
         self._participants: dict[str, Participant] = {}
         self.bot_id: str | None = None
         self.mode: JoinMode | None = None
@@ -81,6 +84,9 @@ class GoogleMeetAdapter(MeetingAdapter):
 
     def participant_events(self) -> AsyncIterator[ParticipantEvent]:
         return self._pevents.subscribe()
+
+    def chat_messages(self) -> AsyncIterator[ChatMessage]:
+        return self._chat.subscribe()
 
     def status_events(self) -> AsyncIterator[StatusEvent]:
         return self._status.subscribe()
@@ -130,6 +136,7 @@ class GoogleMeetAdapter(MeetingAdapter):
             self._monitor.cancel()
         await self.audio.stop()
         self._captions.close()
+        self._chat.close()
         self._pevents.close()
         self._status.close()
 
@@ -239,6 +246,11 @@ class GoogleMeetAdapter(MeetingAdapter):
                 self._on_participant_event(ev)
         except AttendeeError as e:
             log.warning("[bot %s] detail poll failed: %s", bot_id, e)
+        try:
+            for msg in await self.client.chat_messages(bot_id):  # type: ignore[arg-type]
+                self._on_chat(msg)
+        except AttendeeError as e:
+            log.warning("[bot %s] chat poll failed: %s", bot_id, e)
 
     def _on_caption(self, utt: dict) -> None:
         text = utt.get("transcription")
@@ -254,6 +266,17 @@ class GoogleMeetAdapter(MeetingAdapter):
         cap = Caption(speaker, text, start, start + (utt.get("duration_ms") or 0) / 1000)
         log.info("[meeting %s bot %s] caption %.1fs %s: %s", self.url, self.bot_id, start, speaker, text)
         self._captions.publish(cap)
+
+    def _on_chat(self, msg: dict) -> None:
+        text = (msg.get("text") or "").strip()
+        sender = msg.get("sender_name") or "Unknown"
+        key = msg.get("id") or (sender, msg.get("timestamp"), text)
+        if not text or key in self._seen_chats:
+            return
+        self._seen_chats.add(key)
+        if sender == self.settings.owner.bot_display_name:
+            return  # Saras's own lines
+        self._chat.publish(ChatMessage(sender, text))
 
     def _on_participant_event(self, ev: dict) -> None:
         if ev.get("event_type") not in ("join", "leave"):

@@ -10,10 +10,12 @@ requires-python = ">=3.12"
 dependencies = [
     "aiohttp>=3.9",
     "numpy>=1.26",
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "pytest-asyncio>=0.23"]
+dev = ["pytest>=8", "pytest-asyncio>=0.23", "httpx>=0.27"]
 # Laptop mode (`--local`): faster-whisper small, Silero VAD and Kokoro. Heavy; not needed for tests.
 local = ["faster-whisper>=1.1", "silero-vad>=5", "kokoro>=0.9", "soundfile"]
 # Talking to Modal: deploy the app, upload the voice sample

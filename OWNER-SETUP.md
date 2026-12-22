@@ -26,6 +26,7 @@ Each story adds what it needs. You don't need everything on day one: the tables 
 | Git | `git --version` | `winget install Git.Git` |
 | Docker Desktop (runs Attendee) | `docker --version` | docker.com. On Windows it uses WSL2; turn that on when it asks |
 | ffmpeg (audio conversion) | `ffmpeg -version` | `winget install Gyan.FFmpeg` |
+| Node.js 20 or newer (only to build the page once; Story 7) | `node --version` | nodejs.org, or `winget install OpenJS.NodeJS.LTS` |
 
 Install Saras itself from the repo folder:
 
@@ -34,6 +35,7 @@ python -m venv .venv
 .venv\Scripts\Activate.ps1        # Windows (PowerShell)
 source .venv/bin/activate         # Linux, macOS, WSL
 pip install -e ".[dev]"
+cd ui && npm install && npm run build && cd ..     # builds your page (Story 7), once and after updates
 ```
 
 ---
@@ -78,6 +80,7 @@ pip install -e ".[dev]"
 | `calendar.late_start_minutes` | If the daemon starts while a marked meeting is under way and younger than this, Saras joins at once; older, it is skipped and you get an email (default 10) | 6 |
 | `calendar.horizon_hours` | How far ahead the calendar is read (default 48) | 6 |
 | `calendar.calendar_id` | Which calendar to read; Saras's own (`primary`) unless you know why (default `primary`) | 6 |
+| `ui.port` | Port of your page (default 8787). The page is served by `saras daemon` and answers on `127.0.0.1` only, so it opens on this computer and nowhere else. If the port is taken the daemon prints a warning and keeps attending meetings | 7 |
 | `eval_capture` (turn real meetings into test scenarios; off by default) | *planned* | 8 |
 
 ### `.env` (secrets)
@@ -171,6 +174,15 @@ No GPU or Modal account? `--local` (`pip install -e ".[local]"`) runs speech on 
 
 Day to day: `saras upcoming` (what Saras will attend, or skipped and why), `saras schedule <meet-url> 10:30` (a meeting you cannot invite Saras to; times are in your `owner.time_zone`), `saras skip <code|title|next>`. Meetings on Zoom or Teams are skipped and you get a short email. Of two overlapping meetings Saras attends the one that starts first and emails you about the other.
 
+### C8. Your page and live controls (Story 7): nothing new to sign up for
+
+1. Build the page once: `cd ui && npm install && npm run build` (needs Node.js, see section A).
+2. Run `saras daemon`. It prints `Your page: http://localhost:8787`. Open it on the same computer. It never listens on the network; to reach it from your phone, wait for Story 9 (a private network such as Tailscale), and never expose it to the internet.
+3. Pages: **Upcoming** (skip, join signed in or as a guest, notetaker-only), **Live** (Pause, Stop notes, Leave), **Update** (edit, regenerate, cancel), **Notes**, **Voice** (record in the browser or upload, quality check, "hear it"), **Briefings** (last 30 days), **Settings** (repos, display names, chime-ins, GPU and Gemini budgets, keep-meetings). Settings are written to `saras.toml`; restart the daemon for them to apply.
+4. An hour before each meeting you get an **"update ready" email** with the text and a link to the Update page. Saras speaks that update unless you edit or cancel it. It is sent from Saras's Gmail (C6); without Gmail it is skipped.
+5. During a meeting, from the page, the terminal (`saras pause`, `saras resume`, `saras stop-notes`, `saras leave`), the meeting chat (`saras pause`, `saras resume`, `saras stop notes`, `saras leave`; only from the names in `owner.display_names`), or out loud ("Saras, pause"; "Saras, stop taking notes"; "Saras, you can leave"). **Anyone** in the meeting can tell Saras to stop recording or to leave, and it does so and says so in the briefing; pause and resume obey only you.
+6. Hearing your voice back ("Hear it") needs Modal set up (C3). Saving a voice sample from the page needs the Modal token too.
+
 ---
 
 ## D. The repo's automatic builds (already done)
@@ -197,6 +209,7 @@ How builds work: `handoffs/README.md`. Each story's PR is tested and merged auto
 
 ## F. Checking it all works
 
+- After Story 7: run `saras daemon`, open the page, edit the update, record your voice and press Hear it. In a live meeting press Pause, Resume, Stop notes and Leave (or use the CLI, chat or voice).
 - After Story 6: `saras upcoming` lists the invited meeting; the day before, leave `saras daemon` running and watch it prepare an hour ahead, warm the GPU three minutes ahead and join on time.
 - After Story 4: `saras note "test"`, `saras repos add owner/name`, `saras prepare`, then read `update.md` and `saras context`.
 - After Story 3: `saras attend <meet-url> --guest` with a short `update.md`; it prints the cost and reply latency when it leaves.

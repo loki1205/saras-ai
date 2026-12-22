@@ -16,7 +16,7 @@ from ..brain.llm import LLM, LLMError
 from ..brain.record import Deferred, MeetingRecord
 from ..logs import log
 from ..settings import Settings
-from .model import ActionItem, Briefing, Footer, NeedsYou, SaidLine, duration, meeting_title, participants
+from .model import ActionItem, Briefing, Footer, NeedsYou, SaidLine, control_notes, duration, meeting_title, participants
 
 SYSTEM = """You write the facts section of a meeting briefing for {owner}, whose AI assistant Saras attended the meeting in their place.
 Rules:
@@ -182,5 +182,6 @@ async def build_briefing(record: MeetingRecord, llm: LLM, settings: Settings) ->
         notes.append("Saras hit the per-meeting cost cap, so it only deferred after that point.")
     if any(p.get("owner_present") for p in record.presence):
         notes.append(f"{record.owner or 'You'} was in this meeting, so Saras only took notes while {record.owner or 'you'} was there.")
+    notes.extend(control_notes(record))
     said = [SaidLine(s.kind, s.text, s.reason, s.at, s.interrupted) for s in record.said]
     return Briefing(meeting_title(record), merge_needs(record, extra, glosses), summary, said, actions, footer, notes)

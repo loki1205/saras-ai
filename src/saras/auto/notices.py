@@ -29,6 +29,27 @@ def notice_text(settings: Settings, m: Meeting) -> tuple[str, str]:
     return subject, body
 
 
+def update_ready_text(settings: Settings, m: Meeting, text: str) -> tuple[str, str]:
+    """The short email an hour before a meeting: what Saras will say, and where to change it."""
+    when = m.when(settings.owner.time_zone)
+    link = f"http://localhost:{settings.ui_port}/#/update"
+    subject = f"Saras update ready for {m.title!r} ({when})"
+    body = (f"Saras has prepared the update it will give in {m.title!r} at {when} ({settings.owner.time_zone}):\n\n{text.strip()}\n\n"
+            f"If you do nothing, Saras will say exactly this. To edit, regenerate or cancel it, open {link} on your computer "
+            "(Saras must be running there).\n")
+    return subject, body
+
+
+def make_update_notifier(settings: Settings, send: Callable[[Settings, str, str], Awaitable[bool]] = send_notice) -> Callable[[Meeting, str], Awaitable[bool]]:
+    async def notify(m: Meeting, text: str) -> bool:
+        if not (settings.gmail_address and settings.gmail_app_password and settings.briefing_recipient):
+            log.warning("cannot email the update-ready notice (Gmail is not set up)")
+            return False
+        return await send(settings, *update_ready_text(settings, m, text))
+
+    return notify
+
+
 def make_notifier(settings: Settings, send: Callable[[Settings, str, str], Awaitable[bool]] = send_notice) -> Callable[[Meeting], Awaitable[bool]]:
     """An async `notify(meeting) -> sent` for the daemon and the calendar sync."""
     warned = False

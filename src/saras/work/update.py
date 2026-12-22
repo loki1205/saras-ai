@@ -195,3 +195,58 @@ def prepared_on(path: Path):
         return datetime.fromisoformat(meta["prepared"]).date()
     except (KeyError, ValueError):
         return None
+
+
+# ---- editing and cancelling from the page (Story 7) ----------------------------------
+
+CANCELLED_UPDATE = ("The owner cancelled the update for this meeting. Do not give an update. If asked for one, say the owner "
+                    "has no update to share this time and will follow up.")
+
+
+def _cancel_marker(path: Path) -> Path:
+    return path.with_name(path.name + ".cancelled")
+
+
+def is_cancelled(path: Path | str | None) -> bool:
+    return bool(path) and _cancel_marker(Path(path)).is_file()
+
+
+def spoken_update(path: Path | str | None) -> str:
+    """What the brain is given as the update: the file's text, or a note that the owner cancelled it."""
+    return CANCELLED_UPDATE if is_cancelled(path) else read_update(path)
+
+
+def save_edit(path: Path, body: str) -> None:
+    """The owner's wording replaces the body and keeps the header (when there is one), so it counts as edited."""
+    body = body.strip()
+    if not body:
+        raise ValueError("The update can't be empty; cancel it instead if Saras should skip it.")
+    old = path.read_text() if path.is_file() else ""
+    m = HEADER_RE.match(old)
+    header = old[: m.end()].strip() + "\n\n" if m else ""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"{header}{body}\n")
+    _cancel_marker(path).unlink(missing_ok=True)
+
+
+def cancel_update(path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    _cancel_marker(path).write_text("cancelled\n")
+
+
+def clear_cancel(path: Path) -> None:
+    _cancel_marker(path).unlink(missing_ok=True)
+
+
+def update_details(path: Path) -> dict:
+    """What the Update page shows: the text, when and from what it was prepared, and whether it was edited or cancelled."""
+    if not path.is_file():
+        return {"text": "", "exists": False, "cancelled": is_cancelled(path), "edited": False, "prepared": "", "sources": ""}
+    raw = path.read_text()
+    meta, body = split_file(raw)
+    sources = ""
+    if m := HEADER_RE.match(raw):
+        if mm := re.search(r"Prepared by Saras from (.*?)\.\s*(?:\n|$)", m.group(1)):
+            sources = mm.group(1)
+    return {"text": body, "exists": True, "cancelled": is_cancelled(path), "edited": is_edited(path),
+            "prepared": meta.get("prepared", ""), "sources": sources}

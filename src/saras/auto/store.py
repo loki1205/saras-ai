@@ -15,19 +15,24 @@ CREATE TABLE IF NOT EXISTS jobs (
   id INTEGER PRIMARY KEY AUTOINCREMENT, meeting_id TEXT, kind TEXT, due REAL, state TEXT,
   UNIQUE(meeting_id, kind));
 """
-COLS = "id,title,url,start,end,source,event_id,state,skip_kind,reason,accepted,notified"
+COLS = "id,title,url,start,end,source,event_id,state,skip_kind,reason,accepted,notified,join_mode,notetaker_only"
 
 
 def _meeting(r) -> Meeting:
-    return Meeting(r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9], bool(r[10]), bool(r[11]))
+    return Meeting(r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9], bool(r[10]), bool(r[11]), r[12] or "signed_in", bool(r[13]))
 
 
 class JobStore:
     def __init__(self, path: Path | str):
         if str(path) != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True)
-        self.db = sqlite3.connect(str(path), timeout=10)
+        self.db = sqlite3.connect(str(path), timeout=10, check_same_thread=False)  # the web app reads it from its own thread in tests
         self.db.executescript(SCHEMA)
+        have = {r[1] for r in self.db.execute("PRAGMA table_info(meetings)")}
+        for col, ddl in (("join_mode", "TEXT DEFAULT 'signed_in'"), ("notetaker_only", "INTEGER DEFAULT 0")):  # stores from before Story 7
+            if col not in have:
+                self.db.execute(f"ALTER TABLE meetings ADD COLUMN {col} {ddl}")
+        self.db.commit()
 
     def close(self) -> None:
         self.db.close()
@@ -35,9 +40,9 @@ class JobStore:
     # ---- meetings ----------------------------------------------------------------
 
     def put_meeting(self, m: Meeting) -> None:
-        self.db.execute(f"INSERT OR REPLACE INTO meetings ({COLS}) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+        self.db.execute(f"INSERT OR REPLACE INTO meetings ({COLS}) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                         (m.id, m.title, m.url, m.start, m.end, m.source, m.event_id, m.state, m.skip_kind, m.reason,
-                         int(m.accepted), int(m.notified)))
+                         int(m.accepted), int(m.notified), m.join_mode, int(m.notetaker_only)))
         self.db.commit()
 
     def get_meeting(self, mid: str) -> Meeting | None:
@@ -61,6 +66,15 @@ class JobStore:
 
     def set_state(self, mid: str, state: str, skip_kind: str = "", reason: str = "") -> None:
         self.db.execute("UPDATE meetings SET state=?, skip_kind=?, reason=? WHERE id=?", (state, skip_kind, reason, mid))
+        self.db.commit()
+
+    def set_options(self, mid: str, join_mode: str | None = None, notetaker_only: bool | None = None) -> None:
+        if join_mode is not None:
+            if join_mode not in ("signed_in", "guest"):
+                raise ValueError("join mode must be signed_in or guest")
+            self.db.execute("UPDATE meetings SET join_mode=? WHERE id=?", (join_mode, mid))
+        if notetaker_only is not None:
+            self.db.execute("UPDATE meetings SET notetaker_only=? WHERE id=?", (int(notetaker_only), mid))
         self.db.commit()
 
     def mark(self, mid: str, **flags: bool) -> None:

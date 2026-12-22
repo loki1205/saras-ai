@@ -23,8 +23,8 @@ def state_file(settings: Settings) -> Path:
 
 
 class ControlServer:
-    def __init__(self, session: CallSession, settings: Settings):
-        self.session, self.settings = session, settings
+    def __init__(self, session: CallSession, settings: Settings, live=None):
+        self.session, self.settings, self.live = session, settings, live  # live: Story 7's LiveControl, when taking part
         self.token = secrets.token_urlsafe(16)
         self._runner: web.AppRunner | None = None
         self.port = 0
@@ -34,6 +34,8 @@ class ControlServer:
         app.router.add_post("/say", self._say)
         app.router.add_post("/leave", self._leave)
         app.router.add_get("/status", self._status)
+        for name in ("pause", "resume", "stop-notes"):
+            app.router.add_post(f"/{name}", self._control(name.replace("-", "_")))
         self._runner = web.AppRunner(app)
         await self._runner.setup()
         site = web.TCPSite(self._runner, "127.0.0.1", 0)
@@ -64,8 +66,20 @@ class ControlServer:
         await handle.wait()
         return web.json_response({"ok": True, "seconds": len(pcm) / 32000})
 
+    def _control(self, kind: str):
+        async def handler(request: web.Request) -> web.Response:
+            self._auth(request)
+            if self.live is None:
+                return web.json_response({"error": "Saras is only in this call to listen; pause, resume and stop-notes work in a meeting Saras attends."}, status=400)
+            changed = await self.live.request(kind, source="cli")
+            return web.json_response({"ok": True, "changed": changed})
+        return handler
+
     async def _leave(self, request: web.Request) -> web.Response:
         self._auth(request)
+        if self.live is not None:
+            await self.live.request("leave", source="cli")
+            return web.json_response({"ok": True})
         await self.session.close("saras leave")
         return web.json_response({"ok": True})
 

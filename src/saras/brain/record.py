@@ -43,6 +43,9 @@ class MeetingRecord:
     interruptions: int = 0
     cost: dict = field(default_factory=dict)
     cost_cap_reached: bool = False
+    pauses: list[dict] = field(default_factory=list)  # {"start": s, "end": s | None}: recording seconds while Saras was paused
+    notes_stopped_at: float | None = None  # recording seconds when the owner (or someone) stopped the notes
+    control_log: list[str] = field(default_factory=list)  # who asked Saras to stop notes or leave, in plain words
     presence: list[dict] = field(default_factory=list)  # {"at": recording seconds, "owner_present": bool}: when the owner came or left
 
     def add_utterance(self, u: Utterance) -> None:
