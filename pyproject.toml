@@ -14,6 +14,10 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "pytest-asyncio>=0.23"]
+# Laptop mode (`--local`): faster-whisper small, Silero VAD and Kokoro. Heavy; not needed for tests.
+local = ["faster-whisper>=1.1", "silero-vad>=5", "kokoro>=0.9", "soundfile"]
+# Talking to Modal: deploy the app, upload the voice sample
+modal = ["modal>=1.0"]
 
 [project.scripts]
 saras = "saras.cli:main"
@@ -25,5 +29,5 @@ where = ["src"]
 asyncio_mode = "auto"
 testpaths = ["tests"]
 pythonpath = ["."]
-markers = ["live: needs a real Meet call and ATTENDEE_API_KEY + SARAS_TEST_MEET_URL (skipped otherwise)"]
+markers = ["live: needs a real Meet call, Modal or other keys (skipped when they are missing)"]
 filterwarnings = ["ignore::DeprecationWarning"]

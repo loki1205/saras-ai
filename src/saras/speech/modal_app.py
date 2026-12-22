@@ -1,0 +1,134 @@
+"""The Modal app `saras-speech`: one GPU container serving both Whisper and Chatterbox Turbo.
+
+Deployed by `saras warm` (`modal deploy -m saras.speech.modal_app`). Not imported by the rest of
+Saras and not run in tests (it needs Modal and a GPU). Configuration comes from environment
+variables set at deploy time (see saras.speech.gpu.modal_env):
+
+  SARAS_GPU                 "T4" by default; "L4" if replies are too slow
+  SARAS_GPU_IDLE_SECONDS    scale to zero this long after the last request (300)
+  SARAS_SPEECH_SECRET       the shared secret for the websocket
+  SARAS_VOICE_VOLUME        name of the private volume holding the voice sample
+
+The voice sample lives only in the private volume (`saras voice set`), never in the image.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import io
+import os
+import time
+
+import modal
+
+GPU = os.environ.get("SARAS_GPU", "T4")
+IDLE = int(os.environ.get("SARAS_GPU_IDLE_SECONDS", "300"))
+VOLUME = os.environ.get("SARAS_VOICE_VOLUME", "saras-voice")
+VOICE_PATH = "/voice/voice.wav"
+WHISPER_MODEL = "large-v3-turbo"
+
+
+def _download_models() -> None:
+    """Runs once at image build so container starts do not download weights."""
+    from chatterbox.tts_turbo import ChatterboxTurboTTS
+    from faster_whisper import WhisperModel
+
+    WhisperModel(WHISPER_MODEL, device="cpu", compute_type="int8")
+    ChatterboxTurboTTS.from_pretrained(device="cpu")
+
+
+image = (
+    modal.Image.debian_slim(python_version="3.12")
+    .apt_install("ffmpeg", "libsndfile1")
+    .pip_install("faster-whisper>=1.1", "chatterbox-tts", "fastapi[standard]", "numpy", "torchaudio")
+    .run_function(_download_models)
+    .add_local_python_source("saras")
+)
+app = modal.App("saras-speech", image=image)
+voice_volume = modal.Volume.from_name(VOLUME, create_if_missing=True)
+
+
+@app.cls(
+    gpu=GPU,
+    volumes={"/voice": voice_volume},
+    secrets=[modal.Secret.from_dict({"SARAS_SPEECH_SECRET": os.environ.get("SARAS_SPEECH_SECRET", "")})],
+    scaledown_window=IDLE,  # scales to zero this long after the last request
+    min_containers=0,
+    timeout=60 * 60 * 2,
+)
+@modal.concurrent(max_inputs=8)
+class Speech:
+    @modal.enter()
+    def load(self) -> None:
+        import numpy as np  # noqa: F401
+        import torch
+        from chatterbox.tts_turbo import ChatterboxTurboTTS
+        from faster_whisper import WhisperModel
+
+        self.whisper = WhisperModel(WHISPER_MODEL, device="cuda", compute_type="float16")
+        self.tts = ChatterboxTurboTTS.from_pretrained(device="cuda")
+        self.torch = torch
+        self.last_activity = time.monotonic()
+
+    @modal.asgi_app()
+    def web(self):
+        from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+
+        from saras.speech.protocol import check_secret, serve
+
+        api = FastAPI()
+        engine = _Engine(self)
+
+        @api.websocket("/ws")
+        async def ws(socket: WebSocket) -> None:
+            if not check_secret(socket.headers.get("authorization"), os.environ.get("SARAS_SPEECH_SECRET", "")):
+                await socket.close(code=1008)  # policy violation: wrong or missing secret
+                return
+            await socket.accept()
+
+            async def receive() -> str | None:
+                try:
+                    return await socket.receive_text()
+                except WebSocketDisconnect:
+                    return None
+
+            await serve(receive, socket.send_text, engine)
+
+        return api
+
+
+class _Engine:
+    """Adapts the loaded models to the SpeechService interface (run on the GPU container)."""
+
+    def __init__(self, owner: Speech):
+        self.o = owner
+
+    async def transcribe(self, pcm: bytes):
+        from saras.speech.types import Transcription
+
+        def run() -> Transcription:
+            import numpy as np
+
+            audio = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768
+            # language=None: detected automatically for every utterance
+            segments, info = self.o.whisper.transcribe(audio, language=None, vad_filter=False, beam_size=1)
+            return Transcription(" ".join(s.text.strip() for s in segments).strip(), info.language)
+
+        return await asyncio.to_thread(run)
+
+    async def speak(self, text: str):
+        import numpy as np
+
+        from saras.speech.sentences import split_sentences
+        from saras.wav import resample
+
+        prompt = VOICE_PATH if os.path.exists(VOICE_PATH) else None
+        for sentence in split_sentences(text):
+            def make(sentence=sentence) -> bytes:
+                kwargs = {"audio_prompt_path": prompt} if prompt else {}
+                wav = self.o.tts.generate(sentence, **kwargs)
+                samples = wav.squeeze().detach().cpu().numpy().astype(np.float32)
+                samples = resample(samples, self.o.tts.sr, 16000)
+                return (np.clip(samples, -1, 1) * 32767).astype("<i2").tobytes()
+
+            yield await asyncio.to_thread(make)  # each sentence is sent as soon as it is ready

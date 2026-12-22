@@ -54,7 +54,11 @@ pip install -e ".[dev]"
 | `attendee.base_url` | Where your local Attendee runs (default `http://localhost:8000`) | 1 |
 | `realtime.port` | Port for Saras's audio server (default 8765) | 1 |
 | `realtime.public_url` | How Attendee inside Docker reaches Saras (default `ws://host.docker.internal:8765`) | 1 |
-| GPU type, monthly GPU limit ($25 default) | *planned* | 2 |
+| `speech.gpu` | Modal GPU type, `T4` by default; switch to `L4` if replies take more than about 1 second | 2 |
+| `speech.monthly_limit_usd` | `saras warm` refuses to start once this month's estimated GPU spend reaches it (default 25) | 2 |
+| `speech.gpu_hourly_usd` | GPU price per hour, used only for that estimate (T4 default 0.59) | 2 |
+| `speech.idle_seconds` | The GPU scales to zero this long after the last request (default 300) | 2 |
+| `speech.modal_url` | Address of the deployed speech app; `saras warm` saves it, set only to override | 2 |
 | Gemini model, per-meeting cost cap ($0.50 default), chime-in limit (3) | *planned* | 3 |
 | Repos Saras may read (`saras repos add owner/name`), working days | *planned* | 4 |
 | `keep_meetings` (keep transcripts after the briefing; off by default) | *planned* | 5 |
@@ -66,7 +70,9 @@ pip install -e ".[dev]"
 | --- | --- | --- | --- |
 | `ATTENDEE_API_KEY` | Lets Saras control your local Attendee | Section C1 | 1 |
 | `SARAS_TEST_MEET_URL` | A Meet link you control, only for live tests | Any Meet you create | 1 (optional) |
-| `MODAL_TOKEN_ID`, `MODAL_TOKEN_SECRET` | Your Modal account (GPU for speech) | Section C3 | 2 (*planned*) |
+| `MODAL_TOKEN_ID`, `MODAL_TOKEN_SECRET` | Your Modal account (GPU for speech) | Section C3 | 2 |
+| `SARAS_SPEECH_SECRET` | Shared secret between Saras and your Modal speech app. Any long random string | `python -c "import secrets; print(secrets.token_urlsafe(32))"` | 2 |
+| `SARAS_TEST_VOICE`, `SARAS_TEST_CLIPS` | Your voice sample and a folder with `en.wav`, `hi.wav`, `ta.wav`, `no.wav`, only for live speech tests | Your own recordings | 2 (optional) |
 | `GEMINI_API_KEY` | Gemini, the brain | Section C4 | 3 (*planned*) |
 | `SARAS_GITHUB_TOKEN` | Read-only GitHub token for your activity (named so it never clashes with GitHub Actions' own `GITHUB_TOKEN`) | Section C5 | 4 (*planned*) |
 | `GMAIL_ADDRESS`, `GMAIL_APP_PASSWORD` | Saras's Gmail account, for sending briefings | Section C6 | 5 (*planned*) |
@@ -100,8 +106,12 @@ Create a **free Gmail account** for Saras, e.g. "Saras, Loknath's assistant". Go
 1. Sign up at modal.com (Starter plan, $0).
 2. **Add a card**: it raises the free credit from $5 to $30 a month. It isn't charged as long as you stay inside the credit.
 3. **Set a workspace spending limit** (Settings → Usage and billing) so nothing beyond the free credit can ever be charged. Saras's own budget guard stops at $25 too.
-4. Run `modal token new`, then copy the token id and secret into `.env`.
-5. Record your voice sample: 10 to 30 seconds of you talking normally, no background noise, WAV or MP3. Then `saras voice set <file>` (Story 2).
+4. `pip install -e ".[modal]"`, run `modal token new`, then copy the token id and secret into `.env`.
+5. Add `SARAS_SPEECH_SECRET` to `.env` (a long random string, see the table above).
+6. Record your voice sample: 10 to 30 seconds of you talking normally, no background noise, WAV or MP3. Then `saras voice set <file>` and `saras voice test "Hello"`.
+7. Before a meeting: `saras warm` (about 3 minutes ahead); `saras cool` stops it; `saras usage` shows the month. Full details: `docs/speech.md`.
+
+No GPU or Modal account? `--local` (`pip install -e ".[local]"`) runs speech on your laptop with a generic voice.
 
 ### C4. Gemini (Story 3): the brain
 
