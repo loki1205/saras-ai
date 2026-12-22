@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..settings import ConfigError, Settings
+from ..speech.voice import voice_marker
 from . import awake
 from .net import is_exposed, resolve_bind_host
 from .probes import Probes, ProbeError
@@ -205,8 +206,6 @@ async def check_modal(c: Ctx) -> Result:
 
 
 async def check_voice(c: Ctx) -> Result:
-    from ..speech.voice import voice_marker
-
     if voice_marker(c.settings).is_file():
         return _r("Voice sample", OK, "uploaded")
     return _r("Voice sample", FAIL, "no voice sample has been uploaded", "Record 10 to 30 seconds of yourself and run `saras voice set my-voice.wav` (or use the Voice page).")
