@@ -23,7 +23,7 @@ from .speech.client import SpeechError
 from .auto.gcal import CalendarError
 from .brain.llm import LLMError
 from .work.github import GitHubError
-from .speech.voice import ModalVolumeStore, VoiceSampleError, set_voice
+from .speech.voice import ModalVolumeStore, VoiceSampleError, set_voice, voice_marker
 from .types import JoinMode
 
 COMPOSE_FILE = "docker-compose.attendee.yml"
@@ -129,6 +129,19 @@ def build_parser() -> argparse.ArgumentParser:
     sk.add_argument("meeting", help="the code from `saras upcoming`, part of the title, or `next`")
     cal = sub.add_parser("calendar", help="Saras's Google Calendar")
     cal.add_argument("calendar_command", choices=["connect"], help="connect: sign in as Saras's Google account (once)")
+    sub.add_parser("doctor", help="check every part of your setup and say how to fix what is wrong")
+    ini = sub.add_parser("init", help="the first-run wizard: your details and accounts, one step at a time, each checked as you enter it")
+    ini.add_argument("--only", metavar="STEP", help="run one step again (name, from `saras init --list`)")
+    ini.add_argument("--list", action="store_true", help="list the steps and which are done")
+    ini.add_argument("--redo", action="store_true", help="ask every step again, even the ones already done")
+    sv = sub.add_parser("service", help="start Saras when you log in")
+    sv.add_argument("service_command", choices=["install", "uninstall", "status"])
+    sub.add_parser("update", help="pull the latest code, reinstall and migrate; your settings and notes are kept")
+    bk = sub.add_parser("backup", help="save your notes, settings and voice-sample record to one file (no secrets)")
+    bk.add_argument("file", nargs="?", type=Path, help="where to write it (default: saras-backup-<date>.zip)")
+    rs = sub.add_parser("restore", help="put a backup back")
+    rs.add_argument("file", type=Path)
+    rs.add_argument("--force", action="store_true", help="overwrite notes and settings that already exist")
     return p
 
 
@@ -470,6 +483,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "attendee":
         return _compose("up", "-d") if args.action == "up" else _compose("down")
     try:
+        if args.command in ("doctor", "init", "service", "update", "backup", "restore"):
+            from .local.cli import run_local_command
+
+            return run_local_command(args)
         if args.command == "eval":
             from .evals.cli import run_eval
 
@@ -493,7 +510,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.command == "voice":
             if args.voice_command == "set":
-                r = set_voice(args.file, ModalVolumeStore(settings))
+                r = set_voice(args.file, ModalVolumeStore(settings), voice_marker(settings))
                 print(f"Voice sample accepted ({r.seconds:.0f}s, {r.rms_dbfs:.0f} dBFS) and stored in the private Modal volume '{settings.voice_volume}'.")
                 return 0
             return asyncio.run(_voice_test(settings, args))
