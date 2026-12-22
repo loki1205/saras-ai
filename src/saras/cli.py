@@ -400,7 +400,9 @@ async def _daemon(settings: Settings, args) -> int:
         print("saras: Gmail is not set up (see OWNER-SETUP.md, C6): briefings and skip notices cannot be emailed.", file=sys.stderr)
     store = JobStore(settings.jobs_db)
     runner = RealRunner(settings, args.local)
-    daemon = Daemon(settings, store, api, runner, notify=make_notifier(settings))
+    from .local.awake import make_keep_awake
+
+    daemon = Daemon(settings, store, api, runner, notify=make_notifier(settings), awake=make_keep_awake())
     web = await _start_page(settings, store, runner, args)
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()

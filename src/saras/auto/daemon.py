@@ -6,6 +6,8 @@ import asyncio
 from collections.abc import Awaitable, Callable
 from typing import Protocol
 
+from ..local.awake import KeepAwake, meeting_due
+from ..local.checks import read_heartbeat, write_heartbeat
 from ..logs import log
 from .clock import SystemClock
 from .gcal import CalendarApi
@@ -15,6 +17,8 @@ from .store import JobStore
 from .sync import sync_calendar
 
 Notify = Callable[[Meeting], Awaitable[bool]]
+HEARTBEAT_EVERY_S = 30
+DOWN_AFTER_S = 180  # no heartbeat for this long before a start: the computer was off, asleep or Saras was stopped
 
 
 class Runner(Protocol):
@@ -28,19 +32,47 @@ class Runner(Protocol):
 
 
 class Daemon:
-    def __init__(self, settings, store: JobStore, api: CalendarApi | None, runner: Runner, clock=None, notify: Notify | None = None):
+    def __init__(self, settings, store: JobStore, api: CalendarApi | None, runner: Runner, clock=None, notify: Notify | None = None,
+                 awake: KeepAwake | None = None):
         self.settings, self.store, self.api, self.runner = settings, store, api, runner
         self.clock = clock or SystemClock()
         self.notify = notify
+        self.awake = awake  # keeps the computer from sleeping around meetings (Story 9)
         self.current: Meeting | None = None
         self.next_sync = 0.0
+        self.down_since: float | None = None  # when the last run stopped beating, if it was long enough ago to mean a gap
+        self._beat = 0.0
         self.scheduler = Scheduler(store, self.clock, {PREPARE: runner.prepare, WARM: runner.warm, JOIN: self._join},
-                                   settings.late_start_minutes)
+                                   settings.late_start_minutes, on_missed=self._on_missed)
 
     async def start(self) -> None:
         """Resume the schedule from the store, then read the calendar at once."""
+        now = self.clock.now()
+        last = read_heartbeat(self.settings)
+        self.down_since = last if last and now - last > DOWN_AFTER_S else None
+        self._heartbeat(now, force=True)
         self.scheduler.recover()
         await self.sync()
+
+    def _heartbeat(self, now: float, force: bool = False) -> None:
+        """A small file `saras doctor` reads to see that Saras is running; also how a gap (computer off) is noticed next start."""
+        if force or now - self._beat >= HEARTBEAT_EVERY_S:
+            self._beat = now
+            try:
+                write_heartbeat(self.settings, now)
+            except OSError as e:
+                log.warning("could not write the heartbeat file: %s", e)
+
+    def _keep_awake(self, now: float) -> None:
+        if self.awake is None:
+            return
+        if self.current is not None or meeting_due(self.store.meetings((SCHEDULED, RUNNING)), now):
+            self.awake.hold()
+        else:
+            self.awake.release()
+
+    async def _on_missed(self, m: Meeting) -> None:
+        await self._notices()  # the "Saras missed it" email goes out at once, not at the next calendar poll
 
     async def sync(self) -> None:
         self.next_sync = self.clock.now() + self.settings.calendar_poll_minutes * 60
@@ -48,7 +80,8 @@ class Daemon:
             await self._notices()
             return
         try:
-            await sync_calendar(self.settings, self.store, self.api, self.clock.now(), self.notify)
+            down, self.down_since = self.down_since, None  # only the first read after a gap looks back at meetings missed during it
+            await sync_calendar(self.settings, self.store, self.api, self.clock.now(), self.notify, down_since=down)
         except Exception as e:  # the calendar being down must never stop meetings already scheduled
             log.warning("calendar poll failed: %s: %s", type(e).__name__, e)
 
@@ -59,7 +92,10 @@ class Daemon:
 
     async def step(self) -> None:
         """One turn of the loop: poll the calendar when it is time, start due jobs, notice a skip of the meeting we are in."""
-        if self.clock.now() >= self.next_sync:
+        now = self.clock.now()
+        self._heartbeat(now)
+        self._keep_awake(now)
+        if now >= self.next_sync:
             await self.sync()
         await self.scheduler.tick()
         if self.current is not None:
@@ -85,6 +121,8 @@ class Daemon:
             await self.runner.stop_current()
         await self.scheduler.idle()
         await self.scheduler.stop()
+        if self.awake is not None:
+            self.awake.release()
 
     async def _join(self, m: Meeting) -> None:
         if self.current is not None:  # a meeting ran over into this one

@@ -58,7 +58,8 @@ class Scheduler:
 
     async def _missed(self, m: Meeting, job: Job, now: float) -> None:
         mins = int((now - m.start) // 60)
-        reason = f"Saras was not running when the meeting started, and it was already {mins} minutes old when she could have joined."
+        reason = (f"Saras was not running when the meeting started (the computer was probably off or asleep, or Saras was stopped), "
+                  f"and it was already {mins} minutes old when Saras was back.")
         log.warning("%s: %s", m.title, reason)
         self.store.set_job(job.id, JOB_DROPPED)
         self.store.set_state(m.id, SKIPPED, SKIP_MISSED, reason)

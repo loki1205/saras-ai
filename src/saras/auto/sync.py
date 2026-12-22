@@ -20,15 +20,24 @@ def event_id(ev: CalEvent) -> str:
     return f"cal-{ev.id}"
 
 
-async def sync_calendar(settings: Settings, store: JobStore, api: CalendarApi, now: float, notify: Notify | None = None) -> dict:
-    """Read Saras's calendar once and bring the store in line. Returns counts for logging."""
+MAX_LOOKBACK_S = 24 * 3600
+
+
+async def sync_calendar(settings: Settings, store: JobStore, api: CalendarApi, now: float, notify: Notify | None = None,
+                        down_since: float | None = None) -> dict:
+    """Read Saras's calendar once and bring the store in line. Returns counts for logging.
+
+    `down_since`: when Saras was last running before a gap (the computer was off or asleep). Meetings that were over by the time
+    it came back, and that it never knew about, are recorded as missed so the owner gets an email about each."""
     lo, hi = now - settings.late_start_minutes * 60 - 3600, now + settings.calendar_horizon_hours * 3600
+    if down_since:
+        lo = min(lo, max(down_since, now - MAX_LOOKBACK_S))
     events = [e for e in map(parse_event, await api.list_events(lo, hi)) if e]
     stats = {"new": 0, "moved": 0, "cancelled": 0, "skipped": 0}
     seen: set[str] = set()
     for ev in events:
         seen.add(event_id(ev))
-        await _apply(settings, store, api, ev, now, stats)
+        await _apply(settings, store, api, ev, now, stats, down_since)
     # an event that vanished from the window while it still lies inside it was deleted
     for m in store.meetings((SCHEDULED,)):
         if m.source == "calendar" and m.id not in seen and lo <= m.start <= hi:
@@ -48,7 +57,8 @@ def _cancel(store: JobStore, m: Meeting, why: str, stats: dict) -> None:
     log.info("meeting %r dropped: %s", m.title, why)
 
 
-async def _apply(settings: Settings, store: JobStore, api: CalendarApi, ev: CalEvent, now: float, stats: dict) -> None:
+async def _apply(settings: Settings, store: JobStore, api: CalendarApi, ev: CalEvent, now: float, stats: dict,
+                 down_since: float | None = None) -> None:
     mid = event_id(ev)
     m = store.get_meeting(mid)
     if ev.cancelled or ev.response == "declined":
@@ -63,6 +73,12 @@ async def _apply(settings: Settings, store: JobStore, api: CalendarApi, ev: CalE
         store.put_meeting(replace(m, title=ev.title))  # still clashing or not: resolve_conflicts decides
         return
     if ev.end <= now:
+        if m is None and down_since and ev.url and ev.end > down_since and ev.start >= now - MAX_LOOKBACK_S:
+            reason = "Saras was not running while this meeting took place (the computer was probably off or asleep)."
+            store.put_meeting(Meeting(mid, ev.title, ev.url, ev.start, ev.end, "calendar", ev.id, state=SKIPPED, skip_kind=SKIP_MISSED,
+                                      reason=reason))
+            stats["skipped"] += 1
+            log.warning("meeting %r was missed: %s", ev.title, reason)
         return  # over already
     if not ev.url and not ev.other:
         return  # an event without any video link is not a meeting to attend
