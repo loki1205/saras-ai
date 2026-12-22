@@ -1,5 +1,8 @@
 # Copy to saras.toml (git-ignored) and fill in the owner. Nothing about any
 # particular person is hard-coded in Saras: everything comes from here.
+# Keep each meeting's transcript, audio and record after its briefing is sent (default: delete them)
+keep_meetings = false
+
 [owner]
 name = "Your Name"
 # Names people use for you in meetings (used in later stories to notice when you are addressed)
@@ -43,3 +46,10 @@ repos = []
 working_days = ["mon", "tue", "wed", "thu", "fri"]  # the update covers since the last of these (Monday: Friday to Sunday)
 context_days = 14                                   # days of activity and notes the brain sees
 # update_path = "update.md"                         # where `saras prepare` writes, and Saras reads, the update
+
+[briefing]
+# Sent from Saras's Gmail (GMAIL_ADDRESS / GMAIL_APP_PASSWORD in .env) to BRIEFING_TO, or owner.email
+# smtp_host = "smtp.gmail.com"
+# smtp_port = 465
+retry_minutes = 30   # a failed send is retried with backoff this long; the briefing is always kept locally
+keep_days = 30       # days the local copy of each briefing is kept

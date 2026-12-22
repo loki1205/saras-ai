@@ -68,7 +68,10 @@ pip install -e ".[dev]"
 | `work.working_days` | Days the update counts, e.g. `["mon", "tue", "wed", "thu", "fri"]` (default Monday to Friday). On the first working day after a gap the update covers the whole gap | 4 |
 | `work.context_days` | Days of activity and notes the brain sees (default 14; the context is kept under about 4,000 tokens) | 4 |
 | `work.update_path` | Where `saras prepare` writes the update and Saras reads it (default `update.md`) | 4 |
-| `keep_meetings` (keep transcripts after the briefing; off by default) | *planned* | 5 |
+| `keep_meetings` | Top-level key (above the `[owner]` table). Keep each meeting's record and audio after its briefing is sent. Default `false`: they are deleted once the briefing is sent. The briefing itself (with its transcript copy) is kept 30 days either way | 5 |
+| `briefing.smtp_host`, `briefing.smtp_port` | Mail server (default `smtp.gmail.com`, port 465). Change only if you know why | 5 |
+| `briefing.retry_minutes` | How long a failed send keeps retrying with backoff (default 30) | 5 |
+| `briefing.keep_days` | Days the local copy of each briefing is kept (default 30) | 5 |
 | `eval_capture` (turn real meetings into test scenarios; off by default) | *planned* | 8 |
 
 ### `.env` (secrets)
@@ -84,8 +87,8 @@ pip install -e ".[dev]"
 | `SARAS_TEST_GEMINI_MODEL` | Model for the live Gemini test, only if you want one other than the default | Any Gemini model name | 3 (optional) |
 | `SARAS_GITHUB_TOKEN` | Read-only GitHub token for your activity (named so it never clashes with GitHub Actions' own `GITHUB_TOKEN`) | Section C5 | 4 |
 | `SARAS_TEST_GITHUB_REPO` | `owner/name` of a repo for the live work-context test, only if you want to run it (also needs the token and `GEMINI_API_KEY`) | A repo your token can read | 4 (optional) |
-| `GMAIL_ADDRESS`, `GMAIL_APP_PASSWORD` | Saras's Gmail account, for sending briefings | Section C6 | 5 (*planned*) |
-| `BRIEFING_TO` | Where briefings go (defaults to `owner.email`) | Your address | 5 (*planned*) |
+| `GMAIL_ADDRESS`, `GMAIL_APP_PASSWORD` | Saras's Gmail account, for sending briefings | Section C6 | 5 |
+| `BRIEFING_TO` | Where briefings go (defaults to `owner.email`) | Your address (or set `owner.email`) | 5 |
 | `SARAS_GOOGLE_CLIENT_FILE` | Path to the Google OAuth client file, for Saras's calendar | Section C7 | 6 (*planned*) |
 
 Other environment variables you normally don't need: `SARAS_CONFIG` (use a different `saras.toml`), `SARAS_STATE_DIR` (where Saras keeps its local data, including your notes in `notes.db`).
@@ -146,7 +149,8 @@ No GPU or Modal account? `--local` (`pip install -e ".[local]"`) runs speech on 
 
 1. Sign in as **Saras's** Google account → myaccount.google.com → Security → turn on **2-Step Verification**.
 2. Security → **App passwords** → create one for "Mail".
-3. In `.env`: `GMAIL_ADDRESS` (Saras's address), `GMAIL_APP_PASSWORD` (the 16-character password), `BRIEFING_TO` (your address).
+3. In `.env`: `GMAIL_ADDRESS` (Saras's address), `GMAIL_APP_PASSWORD` (the 16-character password, never your normal Google password), `BRIEFING_TO` (your address; `owner.email` is used when empty).
+4. Check it: `saras briefing resend latest` after a meeting, or run `pytest tests/test_briefing_live.py` with the three variables set (it sends one sample briefing). If sending fails, Saras retries for 30 minutes and always keeps the briefing in `~/.saras/briefings/`; `saras briefing resend <meeting>` sends it again.
 
 ### C7. Google Calendar (Story 6): automatic joining
 

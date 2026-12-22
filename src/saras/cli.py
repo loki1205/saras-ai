@@ -96,6 +96,11 @@ def build_parser() -> argparse.ArgumentParser:
     pr.add_argument("--for", dest="for_time", metavar="TIME", help="meeting time (HH:MM): wait and prepare an hour before it")
     pr.add_argument("--out", type=Path, help="where to write the update (default: update.md)")
     pr.add_argument("--force", action="store_true", help="overwrite update.md even if you edited it")
+    bf = sub.add_parser("briefing", help="the email briefing: print it, or send it again")
+    bsub = bf.add_subparsers(dest="briefing_command", required=True)
+    for name, h in (("show", "print the briefing for a meeting"), ("resend", "send the saved briefing again")):
+        x = bsub.add_parser(name, help=h)
+        x.add_argument("meeting", nargs="?", default="latest", help="meeting id (the record's file name), a prefix, or 'latest'")
     sub.add_parser("context", help="print the work context the brain will see")
     return p
 
@@ -154,11 +159,57 @@ async def _attend(settings: Settings, args) -> int:
         record = await attend.run(args.url, mode)
     finally:
         await adapter.client.close()
+    await _send_briefing(settings, attend.record_path)
     lat = sorted(x.latency_s for x in record.said if x.latency_s is not None)
     print(f"Left: {record.end_reason}. Saras spoke {len(record.said)} times, deferred {len(record.deferred)}, "
           f"was interrupted {record.interruptions} times. Cost ~${record.cost.get('usd', 0):.4f}"
           + (f", median reply latency {lat[len(lat) // 2]:.2f}s" if lat else "") + f".\nRecord: {attend.record_path}")
     return 1 if attend.session.failure else 0
+
+
+async def _send_briefing(settings: Settings, record_path: Path | None) -> None:
+    """The end of `saras attend`: build, save and email the briefing. A failure here never loses the meeting record."""
+    from .brain.llm import GeminiLLM
+    from .briefing.service import deliver
+
+    if record_path is None:
+        return
+    llm = GeminiLLM(settings.require_gemini_key(), settings.gemini_model)
+    try:
+        saved = await deliver(settings, record_path, llm)
+    except Exception as e:  # the record stays on disk; `saras briefing resend` retries
+        print(f"saras: the briefing could not be built ({type(e).__name__}: {e}). The meeting record is kept at {record_path}; "
+              "retry with: saras briefing show latest", file=sys.stderr)
+        return
+    finally:
+        await llm.close()
+    print(f"Briefing {'sent to ' + settings.briefing_recipient if saved.sent else 'saved but NOT sent'}: {saved.dir}"
+          + ("" if saved.sent else f"\nSend it later with: saras briefing resend {saved.id}"))
+
+
+async def _briefing(settings: Settings, args) -> int:
+    from .brain.llm import GeminiLLM
+    from .briefing import outbox
+    from .briefing.service import ensure_briefing, resolve, send_saved
+
+    llm = None
+    mid = resolve(settings, args.meeting)
+    if outbox.load(settings, mid) is None:
+        llm = GeminiLLM(settings.require_gemini_key(), settings.gemini_model)  # built from the record first
+    try:
+        saved = await ensure_briefing(settings, mid, llm)
+    finally:
+        if llm:
+            await llm.close()
+    if args.briefing_command == "show":
+        print(f"Subject: {saved.subject}\n\n{saved.text}\nTranscript: {saved.dir / 'transcript.txt'}")
+        return 0
+    settings.require_mail()
+    if await send_saved(settings, saved):
+        print(f"Briefing sent to {settings.briefing_recipient}.")
+        return 0
+    print(f"saras: could not send the briefing ({saved.status.get('last_error')}). It is saved in {saved.dir}; run this again later.", file=sys.stderr)
+    return 1
 
 
 def _work_sources(settings: Settings):
@@ -329,6 +380,8 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.command in ("note", "notes"):
             return _notes_command(settings, args)
+        if args.command == "briefing":
+            return asyncio.run(_briefing(settings, args))
         if args.command == "context":
             return asyncio.run(_context(settings))
         if args.command == "prepare":

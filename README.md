@@ -14,7 +14,7 @@ An AI stand-in for meetings you can't attend. Saras joins the call as your assis
 - Answers questions about your work, including ones that don't use your name
 - Defers politely when unsure, never agrees to deadlines, tasks or decisions
 - Stops talking when interrupted
-- Emails you a summary, action items and follow-ups after the call
+- Emails you a summary, action items and follow-ups after the call (`saras briefing show|resend`)
 
 ## What it doesn't do (v1)
 
@@ -68,6 +68,17 @@ saras prepare [--for 10:00]      # writes update.md (Yesterday / Today / Blocker
 ```
 
 See `docs/work-context.md`.
+
+## Email briefing (Story 5)
+
+At the end of `saras attend` the briefing is built from the meeting record, saved in `~/.saras/briefings/` and emailed from Saras's Gmail: **Needs you**, summary, what Saras said, others' action items, with the full transcript attached. Always English; sent within about 2 minutes.
+
+```bash
+saras briefing show [meeting|latest]     # print it
+saras briefing resend [meeting|latest]   # send it again (a failed send retries for 30 minutes first)
+```
+
+See `docs/briefing.md`.
 
 ## Stories
 
