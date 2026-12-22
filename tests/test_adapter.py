@@ -74,7 +74,7 @@ async def test_guest_failure_is_reported(fake, make_adapter):
     statuses = a.status_events()
     await a.join(MEET, JoinMode.GUEST)
     fake.last_bot.state = "fatal_error"
-    fake.last_bot.events.append({"event_type": "could_not_join", "event_sub_type": "meeting_not_found"})
+    fake.last_bot.events.append({"type": "could_not_join", "sub_type": "meeting_not_found"})
     last = None
     async for ev in statuses:
         last = ev
@@ -134,3 +134,22 @@ async def test_mixed_audio_frames(fake, make_adapter):
     assert all(f.sample_rate == 16000 and len(f.pcm) == 3200 for f in got)
     ts = [f.timestamp_ms for f in got]
     assert ts == sorted(ts) and ts[1] - ts[0] == 100
+
+
+async def test_speech_events_are_not_presence_changes(fake, make_adapter):
+    a = await make_adapter()
+    await join_and_wait(a, fake)
+    fake.participant("Bob")
+    fake.participant("Bob", "speech_start")
+    await asyncio.sleep(0.2)
+    assert [p.name for p in a.participants() if not p.is_self] == ["Bob"]
+
+
+async def test_participant_events_follow_pagination(fake, make_adapter):
+    a = await make_adapter()
+    await join_and_wait(a, fake)
+    page2 = [{"id": "z", "participant_name": "Zed", "participant_uuid": "u-z", "event_type": "join", "timestamp_ms": 5}]
+    fake.page2 = page2
+    fake.participant("Bob")
+    await asyncio.sleep(0.3)
+    assert {p.name for p in a.participants() if not p.is_self} == {"Bob", "Zed"}

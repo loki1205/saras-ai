@@ -34,12 +34,13 @@ class AttendeeClient:
         self._session = None
 
     async def _request(self, method: str, path: str, json: dict | None = None):
+        url = path if path.startswith("http") else f"{self.base_url}/api/v1{path}"
         if self._session is None:
             self._session = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30))
         headers = {"Authorization": f"Token {self._key}", "Content-Type": "application/json"}
         try:
             async with self._session.request(
-                method, f"{self.base_url}/api/v1{path}", json=json, headers=headers
+                method, url, json=json, headers=headers
             ) as resp:
                 body = await resp.text()
                 if resp.status >= 400:
@@ -67,5 +68,14 @@ class AttendeeClient:
         return await self._request("GET", f"/bots/{bot_id}/transcript")
 
     async def participant_events(self, bot_id: str) -> list[dict]:
+        """All participant events (the API is cursor-paginated: follow `next`)."""
+        out: list[dict] = []
         res = await self._request("GET", f"/bots/{bot_id}/participant_events")
-        return res.get("results", res) if isinstance(res, dict) else res
+        for _ in range(50):
+            if not isinstance(res, dict):
+                return out + list(res)
+            out += res.get("results", [])
+            if not res.get("next"):
+                break
+            res = await self._request("GET", res["next"])
+        return out

@@ -44,7 +44,7 @@ def attendee_status(state: str) -> Status | None:
 
 def failure_reason(bot: dict) -> str:
     for ev in reversed(bot.get("events") or []):
-        kind, sub = ev.get("event_type"), ev.get("event_sub_type")
+        kind, sub = ev.get("type") or ev.get("event_type"), ev.get("sub_type") or ev.get("event_sub_type")
         if kind in ("could_not_join", "fatal_error") or sub:
             return f"{kind}:{sub}" if sub else str(kind)
     return "unknown"
@@ -253,6 +253,8 @@ class GoogleMeetAdapter(MeetingAdapter):
         self._captions.publish(cap)
 
     def _on_participant_event(self, ev: dict) -> None:
+        if ev.get("event_type") not in ("join", "leave"):
+            return  # speech and screenshare events are not presence changes
         key = ev.get("id") or (ev.get("participant_uuid"), ev.get("event_type"), ev.get("timestamp_ms"))
         if key in self._seen_pevents:
             return
@@ -260,7 +262,7 @@ class GoogleMeetAdapter(MeetingAdapter):
         pid = ev.get("participant_uuid") or ev.get("participant_name", "")
         name = ev.get("participant_name", "")
         p = Participant(pid, name, is_self=name == self.settings.owner.bot_display_name)
-        kind = "join" if ev.get("event_type") == "join" else "leave"
+        kind = ev["event_type"]
         if kind == "join":
             self._participants[pid] = p
         else:

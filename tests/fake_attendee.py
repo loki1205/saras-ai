@@ -127,7 +127,7 @@ class FakeAttendee:
         if bot.use_login:
             if self.signed_in == "refused":
                 bot.state = "fatal_error"
-                bot.events.append({"event_type": "could_not_join", "event_sub_type": "login_attempt_failed"})
+                bot.events.append({"type": "could_not_join", "sub_type": "login_attempt_failed"})
             else:
                 self._join(bot)
         elif self.guest_auto_admit:
@@ -210,4 +210,9 @@ class FakeAttendee:
         return web.json_response(self._bot(request).transcript)
 
     async def _pevents(self, request: web.Request) -> web.Response:
-        return web.json_response({"results": self._bot(request).participant_events})
+        b = self._bot(request)
+        page2 = getattr(self, "page2", None)
+        if request.query.get("cursor") == "2":
+            return web.json_response({"results": page2 or [], "next": None})
+        nxt = f"{self.url}/api/v1/bots/{b.id}/participant_events?cursor=2" if page2 else None
+        return web.json_response({"results": b.participant_events, "next": nxt})
