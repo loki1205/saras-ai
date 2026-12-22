@@ -1,0 +1,67 @@
+# Local Attendee stack for Saras: Attendee (app, worker, scheduler) + Postgres + Redis.
+# Attendee is built from an exact release tag so the API Saras talks to never changes under it.
+# Setup and first start: docs/attendee.md. Secrets live in .env.attendee (git-ignored).
+x-attendee: &attendee
+  build:
+    context: https://github.com/attendee-labs/attendee.git#v1.115.3
+  image: saras-attendee:1.115.3
+  env_file: .env.attendee
+  environment: &attendee-env
+    POSTGRES_HOST: postgres
+    POSTGRES_DB: attendee
+    POSTGRES_USER: attendee
+    POSTGRES_PASSWORD: attendee
+    REDIS_URL: redis://redis:6379/5
+    DJANGO_SETTINGS_MODULE: attendee.settings.development
+  extra_hosts:
+    # lets the bot reach Saras's realtime audio server on your computer (needed on Linux)
+    - "host.docker.internal:host-gateway"
+  networks: [attendee_network]
+  depends_on: [postgres, redis]
+
+services:
+  app:
+    <<: *attendee
+    ports:
+      - "127.0.0.1:8000:8000"
+    command: python manage.py runserver 0.0.0.0:8000
+    entrypoint: []
+
+  worker:
+    <<: *attendee
+    environment:
+      <<: *attendee-env
+      ENABLE_CHROME_SANDBOX: "false"
+    command: celery -A attendee worker -l INFO
+
+  scheduler:
+    <<: *attendee
+    command: python manage.py run_scheduler
+    entrypoint: []
+
+  postgres:
+    image: postgres:15.3-alpine
+    environment:
+      POSTGRES_DB: attendee
+      POSTGRES_USER: attendee
+      POSTGRES_PASSWORD: attendee
+      PGDATA: /data/postgres
+    volumes:
+      - postgres:/data/postgres
+    networks: [attendee_network]
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    volumes:
+      - redis:/data/redis
+    networks: [attendee_network]
+    restart: unless-stopped
+
+networks:
+  attendee_network:
+    driver: bridge
+
+volumes:
+  postgres:
+  redis:
