@@ -53,3 +53,13 @@ context_days = 14                                   # days of activity and notes
 # smtp_port = 465
 retry_minutes = 30   # a failed send is retried with backoff this long; the briefing is always kept locally
 keep_days = 30       # days the local copy of each briefing is kept
+
+[calendar]
+# `saras daemon` reads Saras's own Google calendar (SARAS_GOOGLE_CLIENT_FILE in .env, then `saras calendar connect`).
+# Invite Saras's account to a Google Meet meeting and everything else happens by itself.
+poll_minutes = 5             # how often the calendar is read
+prepare_lead_minutes = 60    # prepare the update this long before the start
+warm_lead_minutes = 3        # start the speech GPU this long before the start
+late_start_minutes = 10      # join at once if a marked meeting is under way and younger than this
+# horizon_hours = 48         # how far ahead the calendar is read
+# calendar_id = "primary"    # Saras's own calendar
