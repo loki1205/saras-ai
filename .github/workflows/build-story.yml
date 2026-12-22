@@ -103,6 +103,7 @@ jobs:
             exit 1
           fi
           gh pr merge "$PR" -R "$REPO" --merge --delete-branch
+          gh issue close "$ISSUE" -R "$REPO" --reason completed 2>/dev/null || true
           next=$((ISSUE + 1))
           state=$(gh issue view "$next" -R "$REPO" --json state,labels --jq '.state + " " + ([.labels[].name] | join(","))' 2>/dev/null || true)
           case "$state" in
