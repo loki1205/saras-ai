@@ -1,0 +1,71 @@
+# Builds a planned story when its issue gets the "build" label.
+# The issue body must name the handoff file, e.g. "Handoff: handoffs/story-01-joining-layer.md".
+# See handoffs/README.md for the whole flow and the one-time setup.
+name: Build story from handoff
+
+on:
+  issues:
+    types: [labeled]
+
+concurrency:
+  group: build-story
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.event.label.name == 'build'
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install project and tools
+        run: |
+          sudo apt-get update && sudo apt-get install -y ripgrep ffmpeg
+          python -m pip install --upgrade pip
+          if [ -f pyproject.toml ]; then pip install -e ".[dev]"; fi
+
+      - uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          claude_args: |
+            --max-turns 400
+            --allowedTools "Bash,Read,Write,Edit,Glob,Grep,TodoWrite"
+          prompt: |
+            You are building one story of Saras, an AI stand-in that joins meetings for its owner,
+            speaks in his cloned voice when he is addressed, and emails him a briefing afterwards.
+
+            Repository: ${{ github.repository }}
+            Issue: #${{ github.event.issue.number }}
+
+            1. Read the issue with `gh issue view ${{ github.event.issue.number }}`. Its body has a line
+               "Handoff: <path>" naming the handoff file. Read that file in full, then README.md
+               (product context) and the earlier handoffs in handoffs/ that it builds on.
+               If no handoff file is named or it does not exist, comment on the issue saying so and stop.
+            2. Create the branch `story/${{ github.event.issue.number }}` from the default branch.
+            3. Build the story exactly as the handoff says: follow its decisions and build order,
+               write tests, and run `pytest` after each step. Do not build things the handoff
+               lists under "Not in this story". Keep all existing tests passing.
+               Anything that needs a real meeting, a GPU, or a paid key (Gemini, Modal, Gmail) must
+               have a fake or mock so the tests run here without secrets; mark live tests to skip
+               when their key is missing.
+            4. Commit in small, clear steps, push the branch, and open a pull request with
+               `gh pr create`. The PR body must include "Closes #${{ github.event.issue.number }}",
+               a summary of what was built, and the handoff's checklist with each item ticked or
+               left open, plus a note for any item that needs something you could not do here
+               (for example a live call test or a key).
+            5. Comment on the issue with the PR link.
+        env:
+          GH_TOKEN: ${{ github.token }}
