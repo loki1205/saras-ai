@@ -15,7 +15,7 @@ from ..settings import Settings
 from .context import build_context
 from .github import GitHubError, GitHubReader, Item
 from .notes import NotesStore
-from .update import is_edited, prepared_on, render_file, write_update
+from .update import clear_cancel, is_cancelled, is_edited, prepared_on, render_file, write_update
 from .window import local_now, update_window
 
 LEAD = timedelta(hours=1)
@@ -60,6 +60,9 @@ async def prepare(settings: Settings, reader: GitHubReader | None, store: NotesS
     path = path or settings.update_path
     now = local_now(settings.owner.time_zone, now)
     day = (meeting or now).date()
+    if not force and is_cancelled(path):
+        log.info("the update was cancelled by the owner; not preparing another")
+        return Prepared(path, path.read_text() if path.is_file() else "", False, kept_edit=True)
     if not force and path.is_file() and is_edited(path):
         when = prepared_on(path)
         if when is None or when == day:  # hand-written, or edited today: keep Loknath's wording
@@ -80,6 +83,7 @@ async def prepare(settings: Settings, reader: GitHubReader | None, store: NotesS
     text = render_file(draft.text(), now, sources)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)
+    clear_cancel(path)  # a fresh update is for the next meeting; an earlier cancel no longer applies
     return Prepared(path, text, True, github_ok=ok, sources=sources)
 
 

@@ -42,10 +42,15 @@ class RealRunner:
         from .. import cli
         from ..types import JoinMode
 
-        # Story 1 joins signed in and falls back to a guest by itself if Google blocks the sign-in.
-        await cli.attend_url(self.settings, m.url, JoinMode.SIGNED_IN, self.settings.update_path, self.local, title=m.title,
-                             signals=False, on_start=self._started)
+        # Signed in falls back to a guest by itself if Google blocks the sign-in (Story 1).
+        await cli.attend_url(self.settings, m.url, JoinMode(m.join_mode), self.settings.update_path, self.local, title=m.title,
+                             signals=False, on_start=self._started, force_notetaker=m.notetaker_only)
         self._attend = None
+
+    @property
+    def live(self):
+        """The running meeting's control service, or None."""
+        return self._attend.live if self._attend is not None and not self._attend.session.closed.is_set() else None
 
     def _started(self, attend) -> None:
         self._attend = attend

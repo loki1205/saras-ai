@@ -148,13 +148,13 @@ async def _echo_call(settings: Settings, args) -> int:
 
 
 async def attend_url(settings: Settings, url: str, mode: JoinMode, update_path: Path, local: bool, title: str = "",
-                     signals: bool = True, on_start=None):
+                     signals: bool = True, on_start=None, force_notetaker: bool = False):
     """Join `url`, take part, leave, and send the briefing. Used by `saras attend` and by the daemon."""
     from .brain.attend import Attend, read_text
     from .brain.llm import GeminiLLM
 
     from .work.prepare import work_context
-    from .work.update import read_update
+    from .work.update import clear_cancel, spoken_update
 
     if not update_path.is_file():
         print(f"saras: no update at {update_path}; Saras will have nothing to report (write one, or pass --update).", file=sys.stderr)
@@ -167,8 +167,8 @@ async def attend_url(settings: Settings, url: str, mode: JoinMode, update_path: 
         if reader is not None and hasattr(reader.fetch, "close"):
             await reader.fetch.close()
     adapter = GoogleMeetAdapter(settings)
-    attend = Attend(adapter, make_speech(settings, local), llm, settings, read_update(update_path), "", context,
-                    presence_settle_s=2.0, title=title)
+    attend = Attend(adapter, make_speech(settings, local), llm, settings, spoken_update(update_path), "", context,
+                    presence_settle_s=2.0, title=title, force_notetaker=force_notetaker)
     if on_start:
         on_start(attend)
     control = ControlServer(attend.session, settings, live=attend.live)  # `saras pause`, `resume`, `stop-notes`, `leave`
@@ -182,6 +182,7 @@ async def attend_url(settings: Settings, url: str, mode: JoinMode, update_path: 
     finally:
         await control.stop()
         await adapter.client.close()
+        clear_cancel(update_path)  # a cancelled update applied to this meeting only
     await _send_briefing(settings, attend.record_path)
     return attend
 
