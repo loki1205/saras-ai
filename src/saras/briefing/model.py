@@ -76,6 +76,22 @@ def mmss(seconds: float) -> str:
     return f"{m:02d}:{s:02d}" if m < 60 else f"{m // 60}:{m % 60:02d}:{s:02d}"
 
 
+def pause_spans(record: MeetingRecord) -> list[tuple[float, float | None]]:
+    return [(float(p["start"]), None if p.get("end") is None else float(p["end"])) for p in record.pauses]
+
+
+def control_notes(record: MeetingRecord) -> list[str]:
+    """What the owner should know about how Saras was controlled: pauses, stopped notes, who asked it to leave."""
+    notes = []
+    for start, end in pause_spans(record):
+        notes.append(f"Saras was paused {mmss(start)} to {mmss(end)}; nothing was recorded or said then." if end is not None
+                     else f"Saras was paused from {mmss(start)} to the end; nothing was recorded or said after that.")
+    if record.notes_stopped_at is not None:
+        notes.append(f"Notes stopped at {mmss(record.notes_stopped_at)}: this briefing covers only what came before.")
+    notes.extend(record.control_log)
+    return notes
+
+
 def duration(record: MeetingRecord) -> tuple[float, str]:
     try:
         secs = (datetime.fromisoformat(record.ended_at) - datetime.fromisoformat(record.started_at)).total_seconds()
@@ -106,6 +122,13 @@ def transcript_text(record: MeetingRecord, settings: Settings) -> str:
         cut = " (interrupted)" if s.interrupted else ""
         rows.append((s.at, len(record.transcript) + j,
                      f"[{mmss(s.at)}] >> SARAS (AI assistant, speaking for {settings.owner.name}) [{tag}]{cut}: {s.text}"))
+    n = len(record.transcript) + len(record.said)
+    for k, (start, end) in enumerate(pause_spans(record)):
+        until = f" to {mmss(end)}" if end is not None else " to the end"
+        rows.append((start, n + k, f"[{mmss(start)}] -- Saras was paused {mmss(start)}{until}: nothing was recorded --"))
+    if record.notes_stopped_at is not None:
+        rows.append((record.notes_stopped_at, n + len(record.pauses),
+                     f"[{mmss(record.notes_stopped_at)}] -- Notes were stopped here: nothing after this point was recorded --"))
     rows.sort(key=lambda r: (r[0], r[1]))
     header = f"Transcript: {meeting_title(record)}\nLines marked >> SARAS were spoken by the AI assistant, not by {settings.owner.name}.\n\n"
     return header + "\n".join(r[2] for r in rows) + "\n"

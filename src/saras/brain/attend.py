@@ -22,6 +22,7 @@ from ..speech.vad import VadSegmenter, segments
 from ..types import AudioFrame, Caption, JoinMode
 from .brain import Brain
 from .cost import CostTracker, MeteredLLM
+from ..live import LiveControl, parse_chat_command, parse_spoken_command
 from .engine import Attendant
 from .guards import ChimeGuard, CommitmentChecker
 from .llm import LLM
@@ -39,13 +40,15 @@ class Attend:
     def __init__(self, adapter: MeetingAdapter, speech: SpeechService, llm: LLM, settings: Settings,
                  update: str = "", notes: str = "", context: str = "", segmenter: VadSegmenter | None = None,
                  meetings_dir: Path | None = None, caption_wait: float = 0.3, presence_settle_s: float = 0.0,
-                 presence_interval_s: float = 0.25, title: str = "", **engine_options):
+                 presence_interval_s: float = 0.25, title: str = "", force_notetaker: bool = False,
+                 **engine_options):
         self.adapter, self.speech, self.settings = adapter, speech, settings
         self.segmenter = segmenter or VadSegmenter()
         self.caption_wait = caption_wait
         self.meetings_dir = meetings_dir or settings.state_dir / "meetings"
         self.record = MeetingRecord(owner=settings.owner.name, title=title)
         self.presence_settle_s = presence_settle_s
+        self.force_notetaker = force_notetaker  # the owner chose notetaker-only for this meeting
         self.watcher = PresenceWatcher(adapter, settings.owner, self._on_presence, presence_interval_s)
         self.cost = CostTracker(settings.meeting_cost_cap_usd, settings.gemini_input_usd_per_mtok,
                                 settings.gemini_output_usd_per_mtok)
@@ -56,7 +59,9 @@ class Attend:
         self.attendant = Attendant(
             Brain(self.llm, settings.owner, update, notes, context=context), CommitmentChecker(self.llm), self.record, settings.owner,
             self._say, self.cost, ChimeGuard(settings.max_chime_ins),
-            self_names={settings.owner.bot_display_name}, update=update, clock=lambda: self.clock_s, **engine_options)
+            self_names={settings.owner.bot_display_name}, update=update, clock=lambda: self.clock_s,
+            on_control=self._spoken_control, **engine_options)
+        self.live = LiveControl(self)
         self.record_path: Path | None = None
         self._introduce_task: asyncio.Task | None = None
 
@@ -80,6 +85,7 @@ class Attend:
     async def run(self, url: str, mode: JoinMode = JoinMode.SIGNED_IN) -> MeetingRecord:
         self.record.url = url
         frames = self._timed(self.adapter.audio_frames())  # subscribe before joining
+        chat = self.adapter.chat_messages()
         workers: list[asyncio.Task] = []
         reason = "did not start"
         try:
@@ -87,7 +93,8 @@ class Attend:
             self.adapter.muted = True
             await self.attendant.set_notetaker(True)
             await self.session.start(url, mode)
-            workers = [asyncio.create_task(self._listen(frames)), asyncio.create_task(self._open())]
+            workers = [asyncio.create_task(self._listen(frames)), asyncio.create_task(self._open()),
+                       asyncio.create_task(self._read_chat(chat))]
             reason = await self.session.wait_closed()
         finally:
             for w in [*workers, self._introduce_task]:
@@ -95,6 +102,9 @@ class Attend:
                     w.cancel()
             await asyncio.gather(*workers, *([self._introduce_task] if self._introduce_task else []), return_exceptions=True)
             await self.attendant.shutdown()
+            if self.live.paused:  # closed while paused: end the gap here
+                if self.record.pauses and self.record.pauses[-1]["end"] is None:
+                    self.record.pauses[-1]["end"] = round(self.clock_s, 1)
             if not self.session.closed.is_set():
                 await self.session.close("attend stopped")
                 reason = self.session.end_reason
@@ -113,11 +123,14 @@ class Attend:
         await asyncio.sleep(self.presence_settle_s)  # let the participant list fill in
         self.watcher.present = self.watcher.check()
         owner = self.settings.owner.name
-        if self.watcher.present:
+        if self.force_notetaker:
+            await self.attendant.set_notetaker(True)
+            await self.session.chat(f"Saras is just taking notes for {owner} in this meeting.")
+        elif self.watcher.present:
             await self._set_notetaker(True, f"{owner} is here, so Saras is just taking notes.")
         else:  # nobody to stand in front of: now Saras may speak
-            self.adapter.muted = False
             await self.attendant.set_notetaker(False)
+            self.apply_mute()
             await self.session.chat(self.settings.owner.announcement)
         watching = asyncio.create_task(self.watcher.run())
         try:
@@ -126,8 +139,14 @@ class Attend:
         finally:
             watching.cancel()
 
+    def apply_mute(self) -> None:
+        """Muted whenever Saras is a notetaker (owner there, or notetaker-only chosen) or paused."""
+        self.adapter.muted = self.attendant.notetaker or self.force_notetaker or self.live.paused
+
     async def _on_presence(self, present: bool) -> None:
         owner = self.settings.owner.name
+        if self.force_notetaker:
+            return
         if present:
             await self._set_notetaker(True, f"{owner} is here, so Saras is just taking notes.")
         else:
@@ -136,11 +155,22 @@ class Attend:
 
     async def _set_notetaker(self, on: bool, chat_line: str) -> None:
         """The owner is here (notetaker: never speaks) or has gone (stand-in again). The adapter is muted before anything else."""
-        self.adapter.muted = on
+        self.adapter.muted = on or self.live.paused
         await self.attendant.set_notetaker(on)
-        self.record.presence.append({"at": round(self.clock_s, 1), "owner_present": on})
+        if not self.live.notes_stopped:
+            self.record.presence.append({"at": round(self.clock_s, 1), "owner_present": on})
         log.info("owner %s: Saras is %s", "present" if on else "absent", "a silent notetaker" if on else "standing in")
         await self.session.chat(chat_line)
+
+    async def _read_chat(self, messages) -> None:
+        """Chat commands: `saras pause`, `saras resume`, `saras stop notes`, `saras leave`. The live service decides who may."""
+        async for m in messages:
+            kind = parse_chat_command(m.text)
+            if kind:
+                await self.live.request(kind, m.sender, "chat")
+
+    async def _spoken_control(self, kind: str, who: str) -> None:
+        await self.live.request(kind, who, "voice")
 
     async def _timed(self, frames):
         async for f in frames:
@@ -173,6 +203,10 @@ class Attend:
             if prev is not None:
                 await asyncio.wait({prev})
             log.info("utterance %.1f-%.1fs lang=%s speaker=%s chars=%d", u.start, u.end, u.language, u.speaker, len(u.text))
+            if (kind := parse_spoken_command(u.text)) and await self.live.request(kind, u.speaker, "voice"):
+                if not self.live.leaving:
+                    self.attendant.on_utterance(u, listen_only=True)  # kept (unless paused or notes are off), not answered
+                return
             self.attendant.on_utterance(u, ended_at=cut)
         finally:
             done.set_result(None)

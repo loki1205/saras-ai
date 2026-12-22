@@ -68,6 +68,14 @@ class ParticipantEvent:
     timestamp_ms: int = 0
 
 
+@dataclass(frozen=True)
+class ChatMessage:
+    """A line typed into the meeting chat by someone else."""
+
+    sender: str
+    text: str
+
+
 class EventBus[T]:
     """Fan-out: every subscriber sees every event published after it subscribed."""
 

@@ -23,6 +23,7 @@ from .cost import CostTracker
 from .guards import REPLY_MAX_SENTENCES, ChimeGuard, CommitmentChecker, deferral, limit_sentences
 from .record import Deferred, MeetingRecord, Said
 
+ROLLING_LINES = 12  # when notes are stopped the brain keeps only this much, in memory
 CAPTION_SLACK_S = 0.25  # captions trail the audio; ignore ones that only describe the utterance just heard
 
 
@@ -45,13 +46,17 @@ class Attendant:
     def __init__(self, brain: Brain, checker: CommitmentChecker, record: MeetingRecord, owner: Owner, say: Say,
                  cost: CostTracker, chime: ChimeGuard, *, self_names: set[str] | None = None, update: str = "",
                  clock: Callable[[], float] = lambda: 0.0, gap_s: float = 0.5, pause_s: float = 1.0,
-                 pause_timeout_s: float = 8.0, interrupt_s: float = 0.3):
+                 pause_timeout_s: float = 8.0, interrupt_s: float = 0.3,
+                 on_control: Callable[[str, str], Awaitable[None]] | None = None):
         self.brain, self.checker, self.record, self.owner, self.say = brain, checker, record, owner, say
         self.cost, self.chime, self.update, self.clock = cost, chime, update, clock
         self.self_names = {n.casefold() for n in (self_names or set())} | {"saras"}
         self.gap_s, self.pause_s, self.pause_timeout_s, self.interrupt_s = gap_s, pause_s, pause_timeout_s, interrupt_s
         self.update_given = False
         self.introduced = False
+        self.paused = False  # the owner paused Saras: no speech, nothing recorded
+        self.on_control = on_control  # (request, speaker): a spoken request to pause, resume, stop notes or leave
+        self.notes_stopped = False
         self.notetaker = False  # the owner is in the meeting: Saras listens and records but never speaks
         self._task: asyncio.Task | None = None
         self._tasks: set[asyncio.Task] = set()
@@ -97,10 +102,14 @@ class Attendant:
             self.record.interruptions += 1
             self._handle.stop()
 
-    def on_utterance(self, u: Utterance, ended_at: float | None = None) -> asyncio.Task | None:
-        """A finished utterance. Saras's own voice (or an unknown speaker while she talks) is only logged."""
+    def on_utterance(self, u: Utterance, ended_at: float | None = None, listen_only: bool = False) -> asyncio.Task | None:
+        """A finished utterance. Saras's own voice (or an unknown speaker while she talks) is only logged.
+        While paused nothing is kept at all."""
+        if self.paused:
+            return None
         self.record.add_utterance(u)
-        if self.is_self(u.speaker) or (self._speaking and u.speaker == UNKNOWN) or self.notetaker:
+        self._trim()
+        if listen_only or self.is_self(u.speaker) or (self._speaking and u.speaker == UNKNOWN) or self.notetaker:
             return None
         if self._task and not self._task.done():
             self._task.cancel()
@@ -118,6 +127,38 @@ class Attendant:
         """Wait until nothing is pending (tests)."""
         while self._tasks:
             await asyncio.gather(*list(self._tasks), return_exceptions=True)
+
+    def _trim(self) -> None:
+        """With notes stopped, only a short rolling window stays in memory; none of it is ever saved."""
+        if self.notes_stopped:
+            del self.record.transcript[:-ROLLING_LINES]
+            del self.record.said[:-5]
+            self.record.deferred.clear()
+            self.record.requests.clear()
+
+    def stop_recording(self) -> MeetingRecord:
+        """Notes stop for the rest of the meeting. Returns the record as it stands: that is what gets saved.
+        From now on the brain works on a fresh, in-memory record that is never written anywhere."""
+        saved = self.record
+        if not self.notes_stopped:
+            self.notes_stopped = True
+            self.record = MeetingRecord(url=saved.url, title=saved.title, owner=saved.owner)
+            self.record.transcript = list(saved.transcript[-ROLLING_LINES:])
+            self.record.said = list(saved.said[-5:])
+        return saved
+
+    async def halt(self) -> None:
+        """Stop talking now and drop anything pending (Pause and Leave)."""
+        if self._handle is not None and not self._handle.stopped:
+            self._handle.stop()
+        for t in list(self._tasks):
+            t.cancel()
+        await asyncio.gather(*list(self._tasks), return_exceptions=True)
+
+    async def set_paused(self, on: bool) -> None:
+        self.paused = on
+        if on:
+            await self.halt()
 
     async def set_notetaker(self, on: bool) -> None:
         """Switch between stand-in and silent notetaker. Going silent stops any speech and drops anything pending at once."""
@@ -170,9 +211,13 @@ class Attendant:
         await self._act(u, d, ended_at)
 
     async def _act(self, u: Utterance, d: Decision, ended_at: float) -> None:
-        if self.notetaker:
+        if self.notetaker or self.paused:
             return
         if d.action is Action.SILENT:
+            return
+        if d.action is Action.CONTROL:
+            if self.on_control is not None:
+                await self.on_control(d.control, u.speaker)
             return
         if d.action is Action.DEFER:
             await self._defer(u, d.logged_item or u.text, "question", ended_at)
@@ -225,7 +270,7 @@ class Attendant:
 
     async def _speak(self, text: str, kind: str, reason: str = "", ended_at: float | None = None) -> None:
         async with self._lock:
-            if self.notetaker:  # a hard stop, whatever got us here
+            if self.notetaker or self.paused:  # a hard stop, whatever got us here
                 return
             loop = asyncio.get_running_loop()
             first: list[float] = []

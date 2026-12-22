@@ -48,6 +48,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("wav", type=Path)
 
     sub.add_parser("leave", help="leave the current call")
+    sub.add_parser("pause", help="Saras stops speaking and recording but stays in the meeting")
+    sub.add_parser("resume", help="Saras speaks and records again after a pause")
+    sub.add_parser("stop-notes", help="Saras stops recording and keeping a transcript for the rest of the meeting")
 
     t = sub.add_parser("test-call", help="join, record, play a WAV, leave")
     t.add_argument("url")
@@ -168,6 +171,8 @@ async def attend_url(settings: Settings, url: str, mode: JoinMode, update_path: 
                     presence_settle_s=2.0, title=title)
     if on_start:
         on_start(attend)
+    control = ControlServer(attend.session, settings, live=attend.live)  # `saras pause`, `resume`, `stop-notes`, `leave`
+    await control.start(url)
     if signals:
         loop = asyncio.get_running_loop()
         for sig in (signal.SIGINT, signal.SIGTERM):
@@ -175,6 +180,7 @@ async def attend_url(settings: Settings, url: str, mode: JoinMode, update_path: 
     try:
         await attend.run(url, mode)
     finally:
+        await control.stop()
         await adapter.client.close()
     await _send_briefing(settings, attend.record_path)
     return attend
@@ -478,6 +484,11 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.command == "prepare":
             return asyncio.run(_prepare(settings, args))
+        if args.command in ("pause", "resume", "stop-notes"):
+            asyncio.run(call_control(settings, "POST", f"/{args.command}"))
+            print({"pause": "Paused: Saras is not speaking or recording.", "resume": "Resumed.",
+                   "stop-notes": "Notes stopped for the rest of the meeting."}[args.command])
+            return 0
         if args.command == "leave":
             asyncio.run(call_control(settings, "POST", "/leave"))
             print("Leaving the call.")
