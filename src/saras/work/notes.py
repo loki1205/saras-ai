@@ -1,4 +1,4 @@
-"""Loknath's notes: free text in a local SQLite file. Blocker notes stay active until cleared."""
+"""The owner's notes: free text in a local SQLite file. Blocker notes stay active until cleared."""
 
 from __future__ import annotations
 

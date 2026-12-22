@@ -207,3 +207,13 @@ def test_no_author_details_in_defaults():
     text = (ROOT / "saras.example.toml").read_text() + (ROOT / ".env.example").read_text()
     for word in ("loknath", "mishra"):
         assert word not in text.lower()
+
+
+def test_nothing_about_the_author_is_in_the_code_docs_or_defaults():
+    import subprocess
+
+    files = subprocess.run(["git", "ls-files", "src", "docs", "README.md", "OWNER-SETUP.md", "saras.example.toml", ".env.example",
+                            "setup.sh", "setup.ps1", "LICENSE", "pyproject.toml", ".github", "docker-compose.attendee.yml"],
+                           cwd=ROOT, capture_output=True, text=True).stdout.split()
+    hits = [f for f in files if (ROOT / f).is_file() and any(w in (ROOT / f).read_text(errors="ignore").lower() for w in ("loknath", "mishra"))]
+    assert hits == []
