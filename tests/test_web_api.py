@@ -274,3 +274,18 @@ def test_the_react_app_is_part_of_the_repo_and_builds_into_the_folder_the_server
     assert pages == {"Upcoming", "Live", "Update", "Notes", "Voice", "Briefings", "Settings"}
     assert "viewport" in (root / "index.html").read_text()  # phone-sized layout
     assert "@media" in (root / "src" / "style.css").read_text() and "minmax(140px" in (root / "src" / "style.css").read_text()
+
+
+def test_a_browser_recording_at_48k_passes_the_check(env):
+    """The page encodes what the microphone gave (usually 44.1 or 48 kHz) as a WAV; the server resamples it."""
+    client, _ = env
+    rate, n = 48000, 48000 * 12
+    frames = struct.pack(f"<{n}h", *(int(8000 * math.sin(2 * math.pi * 220 * i / rate)) for i in range(n)))
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(frames)
+    r = client.post("/api/voice/check", content=buf.getvalue(), headers={"content-type": "audio/wav"})
+    assert r.status_code == 200 and r.json()["seconds"] == 12.0
