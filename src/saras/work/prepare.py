@@ -52,7 +52,7 @@ async def work_context(settings: Settings, reader: GitHubReader | None, store: N
     now = local_now(settings.owner.time_zone, now)
     items, _ = await gather(settings, reader, store, now)
     return build_context(items, store.recent(settings.context_days, now), store.active_blockers(), now,
-                         settings.owner.time_zone, settings.context_days, settings.max_context_tokens, settings.github_repos)
+                         settings.owner.time_zone, settings.context_days, settings.max_context_tokens, settings.github_repos, settings.owner.name)
 
 
 async def prepare(settings: Settings, reader: GitHubReader | None, store: NotesStore, llm: LLM, now: datetime | None = None,
@@ -78,6 +78,7 @@ async def prepare(settings: Settings, reader: GitHubReader | None, store: NotesS
     sources = (f"{n_gh} GitHub items since {start:%a %d %b} from " + (", ".join(settings.github_repos) or "no repos")
                + f" and {len(notes)} notes" + ("" if ok else " (GitHub could not be reached)"))
     text = render_file(draft.text(), now, sources)
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)
     return Prepared(path, text, True, github_ok=ok, sources=sources)
 

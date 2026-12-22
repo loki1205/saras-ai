@@ -73,7 +73,7 @@ class Draft:
 def strip_numbers(text: str) -> str:
     for rx in NUMBERS:
         text = rx.sub("", text)
-    return re.sub(r"\s{2,}", " ", text).strip()
+    return re.sub(r"\s+([.,;!?])", r"\1", re.sub(r"\s{2,}", " ", text)).strip()
 
 
 def _words(d: Draft) -> int:

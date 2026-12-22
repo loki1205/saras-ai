@@ -43,7 +43,7 @@ class FakeHandle:
 class Room:
     """An Attendant wired to fakes. `script` maps text found in the latest line to the LLM's decision."""
 
-    def __init__(self, owner, script, update=UPDATE, notes=NOTES, speak_s=0.05, cap=0.5, chimes=3, **kw):
+    def __init__(self, owner, script, update=UPDATE, notes=NOTES, speak_s=0.05, cap=0.5, chimes=3, context="", **kw):
         self.spoken: list[str] = []
         self.handles: list[FakeHandle] = []
         self.speak_s = speak_s
@@ -62,7 +62,7 @@ class Room:
         self.cost = CostTracker(cap)
         llm = MeteredLLM(self.llm, self.cost)
         self.record = MeetingRecord(url="https://meet.google.com/abc-defg-hij", owner=owner.name)
-        self.att = Attendant(Brain(llm, owner, update, notes), CommitmentChecker(llm), self.record, owner, self.say,
+        self.att = Attendant(Brain(llm, owner, update, notes, context=context), CommitmentChecker(llm), self.record, owner, self.say,
                              self.cost, ChimeGuard(chimes), self_names={BOT}, update=update, clock=lambda: self.clock,
                              gap_s=kw.pop("gap_s", 0.05), pause_s=kw.pop("pause_s", 0.1), pause_timeout_s=kw.pop("pause_timeout_s", 1.0), **kw)
         self.t = 0.0

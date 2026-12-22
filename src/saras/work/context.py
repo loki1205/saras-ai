@@ -29,7 +29,8 @@ def estimate_tokens(text: str) -> int:
 
 
 def build_context(items: list[Item], notes: list[Note], blockers: list[Note], now: datetime, time_zone: str = "UTC",
-                  days: int = 14, max_tokens: int = 4000, repos: list[str] | tuple[str, ...] | None = None) -> str:
+                  days: int = 14, max_tokens: int = 4000, repos: list[str] | tuple[str, ...] | None = None,
+                  owner: str = "the owner") -> str:
     """Render the context. If `repos` is given, anything from another repo is dropped here as well."""
     if repos is not None:
         allowed = {r.lower() for r in repos}
@@ -39,17 +40,17 @@ def build_context(items: list[Item], notes: list[Note], blockers: list[Note], no
     items = sorted((i for i in items if i.kind in ("pr_open", "issue_assigned") or i.at >= cutoff), key=lambda i: i.when, reverse=True)
     notes = [n for n in notes if n.created >= cutoff and not n.active_blocker]
     for level in LEVELS:
-        text = _render(items, notes, blockers, now, tz, days, *level)
+        text = _render(items, notes, blockers, now, tz, days, *level, owner=owner)
         if estimate_tokens(text) <= max_tokens:
             return text
     limit = int(max_tokens * CHARS_PER_TOKEN) - 40
-    head, keep = _render(items, [], blockers, now, tz, days, *LEVELS[-1]), ""
+    head, keep = _render(items, [], blockers, now, tz, days, *LEVELS[-1], owner=owner), ""
     # Last resort: keep the start (blockers and open work come first) and cut the rest.
     keep = head[:limit].rsplit("\n", 1)[0] + "\n(older items left out)"
     return keep
 
 
-def _render(items, notes, blockers, now, tz, days, full_days, summary_titles, commit_days, note_chars) -> str:
+def _render(items, notes, blockers, now, tz, days, full_days, summary_titles, commit_days, note_chars, owner="the owner") -> str:
     out: list[str] = []
     out.append("## Active blockers (stay active until cleared)")
     out += [f"- {b.text} (noted {b.created.astimezone(tz):%a %d %b})" for b in blockers] or ["- none"]
@@ -67,7 +68,7 @@ def _render(items, notes, blockers, now, tz, days, full_days, summary_titles, co
     if not seen:
         out.append("- none")
 
-    out.append(f"## Notes from the last {days} days (Loknath's own words; may hold wishes for meetings)")
+    out.append(f"## Notes from the last {days} days ({owner}'s own words; may hold wishes for meetings)")
     if not notes:
         out.append("- none")
     for n in notes:

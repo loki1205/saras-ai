@@ -63,7 +63,11 @@ pip install -e ".[dev]"
 | `brain.cost_cap_usd` | Per-meeting Gemini spend cap; past it Saras only defers, and the briefing says so (default 0.50) | 3 |
 | `brain.max_chime_ins` | How many times per meeting Saras may speak up without being asked (default 3) | 3 |
 | `brain.input_usd_per_mtok`, `brain.output_usd_per_mtok` | Gemini prices per million tokens, used only for the cost estimate (defaults 0.30 and 2.50) | 3 |
-| Repos Saras may read (`saras repos add owner/name`), working days | *planned* | 4 |
+| `github.repos` | The only repos Saras reads, as `["owner/name", ...]`. Edit with `saras repos add\|remove\|list`. Activity in any other repo is ignored and never mentioned (default: none) | 4 |
+| `github.user` | Your GitHub login. Found from the token when empty | 4 |
+| `work.working_days` | Days the update counts, e.g. `["mon", "tue", "wed", "thu", "fri"]` (default Monday to Friday). On the first working day after a gap the update covers the whole gap | 4 |
+| `work.context_days` | Days of activity and notes the brain sees (default 14; the context is kept under about 4,000 tokens) | 4 |
+| `work.update_path` | Where `saras prepare` writes the update and Saras reads it (default `update.md`) | 4 |
 | `keep_meetings` (keep transcripts after the briefing; off by default) | *planned* | 5 |
 | `eval_capture` (turn real meetings into test scenarios; off by default) | *planned* | 8 |
 
@@ -78,12 +82,13 @@ pip install -e ".[dev]"
 | `SARAS_TEST_VOICE`, `SARAS_TEST_CLIPS` | Your voice sample and a folder with `en.wav`, `hi.wav`, `ta.wav`, `no.wav`, only for live speech tests | Your own recordings | 2 (optional) |
 | `GEMINI_API_KEY` | Gemini, the brain (paid tier) | Section C4 | 3 |
 | `SARAS_TEST_GEMINI_MODEL` | Model for the live Gemini test, only if you want one other than the default | Any Gemini model name | 3 (optional) |
-| `SARAS_GITHUB_TOKEN` | Read-only GitHub token for your activity (named so it never clashes with GitHub Actions' own `GITHUB_TOKEN`) | Section C5 | 4 (*planned*) |
+| `SARAS_GITHUB_TOKEN` | Read-only GitHub token for your activity (named so it never clashes with GitHub Actions' own `GITHUB_TOKEN`) | Section C5 | 4 |
+| `SARAS_TEST_GITHUB_REPO` | `owner/name` of a repo for the live work-context test, only if you want to run it (also needs the token and `GEMINI_API_KEY`) | A repo your token can read | 4 (optional) |
 | `GMAIL_ADDRESS`, `GMAIL_APP_PASSWORD` | Saras's Gmail account, for sending briefings | Section C6 | 5 (*planned*) |
 | `BRIEFING_TO` | Where briefings go (defaults to `owner.email`) | Your address | 5 (*planned*) |
 | `SARAS_GOOGLE_CLIENT_FILE` | Path to the Google OAuth client file, for Saras's calendar | Section C7 | 6 (*planned*) |
 
-Other environment variables you normally don't need: `SARAS_CONFIG` (use a different `saras.toml`), `SARAS_STATE_DIR` (where Saras keeps its local data).
+Other environment variables you normally don't need: `SARAS_CONFIG` (use a different `saras.toml`), `SARAS_STATE_DIR` (where Saras keeps its local data, including your notes in `notes.db`).
 
 ---
 
@@ -123,7 +128,7 @@ No GPU or Modal account? `--local` (`pip install -e ".[local]"`) runs speech on 
 2. **Turn on billing** for that Google Cloud project (paid tier), so your meeting content isn't used for training. Expect a few dollars a month at most.
 3. In Google Cloud → Billing → Budgets, set a **low budget alert** (e.g. $5).
 4. Put the key in `.env` as `GEMINI_API_KEY`.
-5. Write what Saras should say in **`update.md`** (your update) and anything it should know or do in **`notes.md`** (free text, e.g. "if the deploy comes up, say infra is blocking it"), both in the repo folder. Story 4 will prepare them for you. Then `saras attend <meet-url> --guest`. Details: `docs/brain.md`.
+5. Saras speaks what is in **`update.md`** (Story 4 writes it for you, see C5; you can also write it by hand). Anything it should know or do goes in a note: `saras note "if the deploy comes up, say infra is blocking it"`. Then `saras attend <meet-url> --guest`. Details: `docs/brain.md`.
 
 ### C5. GitHub token (Story 4): your work activity
 
@@ -132,6 +137,10 @@ No GPU or Modal account? `--local` (`pip install -e ".[local]"`) runs speech on 
 3. Permissions, all **read-only**: Contents, Pull requests, Issues, Metadata.
 4. Put it in `.env` as `SARAS_GITHUB_TOKEN`, then `saras repos add owner/name` for each repo.
 5. Organisation repos may need the organisation to approve the token.
+6. Day to day (details in `docs/work-context.md`):
+   - `saras note "..."` adds a note; `saras note --blocker "..."` adds a blocker that stays until `saras note --clear <id>`; `saras notes` lists them.
+   - `saras prepare` writes your Yesterday / Today / Blockers update to `update.md` (`--for 10:00` waits and prepares an hour before). Edit the file if you like: Saras speaks whatever is in it, and `prepare` won't overwrite your edits (`--force` does).
+   - `saras context` prints what the brain will know about your work.
 
 ### C6. Gmail app password (Story 5): sending briefings
 
@@ -172,6 +181,7 @@ How builds work: `handoffs/README.md`. Each story's PR is tested and merged auto
 
 ## F. Checking it all works
 
+- After Story 4: `saras note "test"`, `saras repos add owner/name`, `saras prepare`, then read `update.md` and `saras context`.
 - After Story 3: `saras attend <meet-url> --guest` with a short `update.md`; it prints the cost and reply latency when it leaves.
 - After Story 1: `saras test-call <meet-url> --guest` (someone admits Saras).
 - After Story 9: `saras doctor` checks every item above and says how to fix anything missing.
