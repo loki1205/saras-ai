@@ -29,7 +29,7 @@ from ..briefing import outbox
 from ..live import LiveControl
 from ..settings import ConfigError, Settings, load_settings
 from ..speech.types import SpeechService
-from ..speech.voice import VoiceSampleError, VoiceStore, check_sample, load_sample, set_voice
+from ..speech.voice import VoiceSampleError, VoiceStore, check_sample, load_sample, set_voice, voice_marker
 from ..types import SAMPLE_RATE
 from ..work.config_edit import set_value
 from ..work.notes import Note, NotesStore
@@ -297,7 +297,7 @@ def create_app(ctx: WebContext) -> FastAPI:
             _bad("Modal is not set up, so the voice cannot be stored (see OWNER-SETUP.md, C3).", 409)
         path = await _sample(request)
         try:
-            r = await asyncio.to_thread(set_voice, path, ctx.voice_store())
+            r = await asyncio.to_thread(set_voice, path, ctx.voice_store(), voice_marker(ctx.settings))
         except VoiceSampleError as e:
             _bad(str(e))
         finally:

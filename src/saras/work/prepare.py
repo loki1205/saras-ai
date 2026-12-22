@@ -65,7 +65,7 @@ async def prepare(settings: Settings, reader: GitHubReader | None, store: NotesS
         return Prepared(path, path.read_text() if path.is_file() else "", False, kept_edit=True)
     if not force and path.is_file() and is_edited(path):
         when = prepared_on(path)
-        if when is None or when == day:  # hand-written, or edited today: keep Loknath's wording
+        if when is None or when == day:  # hand-written, or edited today: keep the owner's wording
             log.info("update.md has been edited; keeping it")
             return Prepared(path, path.read_text(), False, kept_edit=True)
         backup = path.with_suffix(path.suffix + ".bak")

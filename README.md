@@ -3,13 +3,13 @@
 An AI stand-in for meetings you can't attend. Saras joins the call as your assistant, follows every speaker, speaks in your cloned voice when the meeting turns to you, and emails you a briefing afterwards.
 
 - PRD: https://claude.ai/artifact/GXpvvB2smRvCVKRe5cE6oA
-- Saras is a **local app**: it runs on your own computer. Anyone can use it by cloning this repo and running the setup with their own accounts (see Story 9).
+- Saras is a **local app**: it runs on your own computer. Anyone can use it by cloning this repo and running the setup with their own accounts (see `docs/quick-start.md`).
 - **Setting it up:** `OWNER-SETUP.md` lists every account, setting and secret in one place.
 - Stories are planned one at a time and built from handoffs: see `handoffs/README.md`.
 
 ## What it does (v1)
 
-- Joins Google Meet, Zoom or Teams calls you've marked, and introduces itself as Loknath's AI assistant
+- Joins Google Meet, Zoom or Teams calls you've marked, and introduces itself as your AI assistant ("Saras, <your name>'s AI assistant")
 - Gives your update when it's your turn or someone asks, prepared from your GitHub activity and your notes (`saras note`)
 - Answers questions about your work, including ones that don't use your name
 - Defers politely when unsure, never agrees to deadlines, tasks or decisions
@@ -32,13 +32,29 @@ Phone calls, video or an avatar, live suggestions to you, or anything outside yo
 | Thinking | Gemini Flash, paid tier | Google API |
 | Briefing | Gmail SMTP | Free |
 
-## Quick start (Story 1: joining layer)
+## Quick start
+
+Saras runs on your own computer, with your own accounts. Full walkthrough: `docs/quick-start.md`.
 
 ```bash
-pip install -e ".[dev]"
-cp saras.example.toml saras.toml && cp .env.example .env   # fill in the owner and ATTENDEE_API_KEY
-saras attendee up                                          # see docs/attendee.md for first-time setup
-saras test-call https://meet.google.com/abc-defg-hij
+git clone <this repo> && cd saras-ai
+./setup.sh                  # Windows: .\setup.ps1. Checks Python 3.12, Docker and ffmpeg; installs Saras; builds Attendee; creates .env and saras.toml
+source .venv/bin/activate   # Windows: .\.venv\Scripts\Activate.ps1
+saras attendee up
+saras init                  # a short wizard: one account at a time, each checked as you enter it; skip and resume any time
+saras doctor                # everything green? if not, each problem comes with its fix
+saras test-call https://meet.google.com/abc-defg-hij --guest
+saras service install       # start Saras when you log in
+```
+
+Windows (with WSL2 and Docker Desktop) and Linux are supported; macOS is best effort (Attendee's Chrome bot runs under emulation on Apple Silicon). Account guides: `docs/accounts.md`. Phone access (optional, via Tailscale): `docs/phone-access.md`. Problems: `docs/troubleshooting.md`.
+
+Saras keeps your computer awake while a meeting is due within 10 minutes or under way, and emails you if a meeting was missed because the computer was off. `saras update` pulls the latest code and keeps your settings and notes; `saras backup` and `saras restore` save and bring back notes, settings and the voice-sample record (never keys). Saras never listens beyond your computer.
+
+## Joining layer (Story 1)
+
+```bash
+saras test-call https://meet.google.com/abc-defg-hij       # see docs/attendee.md for Attendee details
 pytest                                                     # no network, uses a fake Attendee
 ```
 
@@ -104,6 +120,14 @@ saras eval capture <meeting> # turn a kept meeting into a scenario draft, names 
 ```
 
 Reports with a comparison to the previous run land in `evals/reports/`. See `docs/evals.md`.
+
+## Local install (Story 9)
+
+`setup.sh` / `setup.ps1`, `saras init`, `saras doctor`, `saras service install|uninstall|status`, `saras update`, `saras backup`, `saras restore`. See `docs/quick-start.md`.
+
+## Licence
+
+MIT, see `LICENSE`.
 
 ## Stories
 

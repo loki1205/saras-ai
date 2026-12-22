@@ -23,6 +23,9 @@ base_url = "http://localhost:8000"
 
 [realtime]
 port = 8765
+# Where Saras's audio server listens. "auto" (the default) is this computer only (127.0.0.1; on Linux, Docker's private bridge so the bot
+# can reach it). Never set 0.0.0.0: `saras doctor` flags it.
+# host = "auto"
 # Address Attendee (inside Docker) uses to reach Saras's audio server
 public_url = "ws://host.docker.internal:8765"
 

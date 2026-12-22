@@ -10,6 +10,7 @@ from .adapter import MeetingAdapter, PcmSource, SilencedSpeech, SpeechHandle
 from .attendee_client import AttendeeClient, AttendeeError
 from .audio_server import RealtimeAudioServer
 from .logs import log
+from .local.net import resolve_bind_host
 from .settings import Settings
 from .types import (
     AudioFrame,
@@ -60,7 +61,7 @@ class GoogleMeetAdapter(MeetingAdapter):
     ):
         self.settings = settings
         self.client = client or AttendeeClient(settings.attendee_base_url, settings.require_api_key())
-        self.audio = audio or RealtimeAudioServer(settings.realtime_host, settings.realtime_port)
+        self.audio = audio or RealtimeAudioServer(resolve_bind_host(settings.realtime_host), settings.realtime_port)
         self._status: EventBus[StatusEvent] = EventBus()
         self._captions: EventBus[Caption] = EventBus()
         self._pevents: EventBus[ParticipantEvent] = EventBus()

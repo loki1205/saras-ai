@@ -82,7 +82,7 @@ class Settings:
     late_start_minutes: float = 10  # join at once if a marked meeting is under way and younger than this
     calendar_horizon_hours: float = 48  # how far ahead the calendar is read
     ui_port: int = 8787  # the local page (Story 7); it only ever listens on 127.0.0.1
-    realtime_host: str = "0.0.0.0"
+    realtime_host: str = "auto"  # "auto": this computer only (see local/net.py); never 0.0.0.0 unless you set it
     realtime_port: int = 8765
     realtime_public_url: str = "ws://host.docker.internal:8765"
     caption_language: str = "en-US"
@@ -221,6 +221,8 @@ def load_settings(
     if "port" in r:
         kwargs["realtime_port"] = int(r["port"])
         kwargs["realtime_public_url"] = f"ws://host.docker.internal:{int(r['port'])}"
+    if "host" in r:
+        kwargs["realtime_host"] = str(r["host"])
     if "public_url" in r:
         kwargs["realtime_public_url"] = r["public_url"].rstrip("/")
     sp = data.get("speech", {})

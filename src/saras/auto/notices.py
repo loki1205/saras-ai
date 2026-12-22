@@ -19,7 +19,7 @@ def notice_text(settings: Settings, m: Meeting) -> tuple[str, str]:
     elif m.skip_kind == SKIP_NOT_MEET:
         subject, lead = f"Saras skipped {m.title!r} ({when}): not a Google Meet link", "Saras only joins Google Meet in this version."
     elif m.skip_kind == SKIP_MISSED:
-        subject, lead = f"Saras missed {m.title!r} ({when})", "Saras was not able to join this meeting in time."
+        subject, lead = f"Saras missed {m.title!r} ({when})", "Saras was not running when this meeting started, most likely because the computer was off or asleep, so it did not attend."
     else:
         subject, lead = f"Saras will not attend {m.title!r} ({when})", "Saras will not be at this meeting."
     body = f"{lead}\n\nMeeting: {m.title}\nWhen: {when} ({settings.owner.time_zone})\nWhy: {m.reason}\n"

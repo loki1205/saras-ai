@@ -7,10 +7,12 @@ that is deleted right after upload.
 from __future__ import annotations
 
 import io
+import json
 import os
 import shutil
 import subprocess
 import tempfile
+import time
 import wave
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
@@ -120,11 +122,19 @@ class ModalVolumeStore(VoiceStore):
             batch.put_file(str(wav_path), "/" + REMOTE_NAME)
 
 
-def set_voice(path: Path, store: VoiceStore) -> VoiceReport:
+def voice_marker(settings: Settings) -> Path:
+    """A small local note that a voice sample was uploaded (when, how long). The sample itself is never kept here."""
+    return settings.state_dir / "voice.json"
+
+
+def set_voice(path: Path, store: VoiceStore, marker: Path | None = None) -> VoiceReport:
     samples = load_sample(path)
     report = check_sample(samples)
     with tempfile.TemporaryDirectory() as d:  # converted copy exists only for the upload
         tmp = Path(d) / REMOTE_NAME
         tmp.write_bytes(to_wav_bytes(samples))
         store.put(tmp)
+    if marker is not None:
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        marker.write_text(json.dumps({"uploaded_at": time.time(), "seconds": round(report.seconds, 1)}))
     return report

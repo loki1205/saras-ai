@@ -64,7 +64,7 @@ async def _chunks(source: PcmSource) -> AsyncIterator[bytes]:
 
 
 class RealtimeAudioServer:
-    def __init__(self, host: str = "0.0.0.0", port: int = 8765, token: str | None = None):
+    def __init__(self, host: str = "127.0.0.1", port: int = 8765, token: str | None = None):
         self.host, self.port = host, port
         self.token = token or secrets.token_urlsafe(16)
         self.frames: EventBus[AudioFrame] = EventBus(maxsize=1000, drop_oldest=True)

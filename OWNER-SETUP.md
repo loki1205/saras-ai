@@ -14,7 +14,9 @@ cp saras.example.toml saras.toml
 cp .env.example .env
 ```
 
-Each story adds what it needs. You don't need everything on day one: the tables below say which story first needs each item. Items for stories that aren't built yet are marked *planned*; their exact names are confirmed when that story is built, and the build updates this file.
+**The quick way:** run `./setup.sh` (Linux, WSL) or `.\setup.ps1` (Windows), then `saras init` (a wizard that asks for everything below, one step at a time, and checks each answer), then `saras doctor` (checks it all and says how to fix what is wrong). Full walkthrough: `docs/quick-start.md`; account guides: `docs/accounts.md`. This file is the reference.
+
+Each story adds what it needs. You don't need everything on day one: the tables below say which story first needs each item. Nothing is *planned* any more: every story is built.
 
 ---
 
@@ -28,7 +30,7 @@ Each story adds what it needs. You don't need everything on day one: the tables 
 | ffmpeg (audio conversion) | `ffmpeg -version` | `winget install Gyan.FFmpeg` |
 | Node.js 20 or newer (only to build the page once; Story 7) | `node --version` | nodejs.org, or `winget install OpenJS.NodeJS.LTS` |
 
-Install Saras itself from the repo folder:
+Install Saras itself from the repo folder: `./setup.sh` or `.\setup.ps1` does all of the following for you (and checks the table above). By hand:
 
 ```
 python -m venv .venv
@@ -46,8 +48,8 @@ cd ui && npm install && npm run build && cd ..     # builds your page (Story 7),
 
 | Setting | What it is | Story |
 | --- | --- | --- |
-| `owner.name` | Your name, as Saras says it ("Saras, *Loknath*'s AI assistant") | 1 |
-| `owner.display_names` | Every name you appear as in meetings, so Saras knows when you're addressed and when you're present. Story 6 matches them exactly (ignoring case) against the meeting's participants: if you are there, Saras only takes notes. List each form you appear as, e.g. `["Loknath Mishra", "Loknath"]`. Saras's own name never counts | 1, 6 |
+| `owner.name` | Your name, as Saras says it ("Saras, *Ada*'s AI assistant") | 1 |
+| `owner.display_names` | Every name you appear as in meetings, so Saras knows when you're addressed and when you're present. Story 6 matches them exactly (ignoring case) against the meeting's participants: if you are there, Saras only takes notes. List each form you appear as, e.g. `["Ada Example", "Ada"]`. Saras's own name never counts | 1, 6 |
 | `owner.email` | Your own email: briefings and notices go here | 1 |
 | `owner.time_zone` | e.g. `Asia/Kolkata` | 1 |
 | `meetings.max_minutes` | Saras leaves after this long (default 90) | 1 |
@@ -56,6 +58,7 @@ cd ui && npm install && npm run build && cd ..     # builds your page (Story 7),
 | `attendee.base_url` | Where your local Attendee runs (default `http://localhost:8000`) | 1 |
 | `realtime.port` | Port for Saras's audio server (default 8765) | 1 |
 | `realtime.public_url` | How Attendee inside Docker reaches Saras (default `ws://host.docker.internal:8765`) | 1 |
+| `realtime.host` | Where Saras's audio server listens. Default `auto`: this computer only (`127.0.0.1`; on Linux Docker's private `docker0` bridge, so the bot can reach it). Never `0.0.0.0`: `saras doctor` fails on it. Nothing in Saras listens beyond this computer | 9 |
 | `speech.gpu` | Modal GPU type, `T4` by default; switch to `L4` if replies take more than about 1 second | 2 |
 | `speech.monthly_limit_usd` | `saras warm` refuses to start once this month's estimated GPU spend reaches it (default 25) | 2 |
 | `speech.gpu_hourly_usd` | GPU price per hour, used only for that estimate (T4 default 0.59) | 2 |
@@ -101,7 +104,7 @@ cd ui && npm install && npm run build && cd ..     # builds your page (Story 7),
 | `SARAS_GOOGLE_CLIENT_FILE` | Path to the Google OAuth client file (JSON, desktop app), for Saras's calendar | Section C7 | 6 |
 | `SARAS_TEST_CALENDAR_MEET` | The Meet link of a test event Saras's account is invited to, only for the live calendar test (also needs `SARAS_GOOGLE_CLIENT_FILE` and `saras calendar connect`) | A test event you create | 6 (optional) |
 
-Other environment variables you normally don't need: `SARAS_CONFIG` (use a different `saras.toml`), `SARAS_STATE_DIR` (where Saras keeps its local data, including your notes in `notes.db`).
+Other environment variables you normally don't need: `SARAS_GEMINI_BASE_URL` and `SARAS_GITHUB_API_URL` (point `saras doctor` and `saras init` at fake services; used only by the CI quick-start check), `SARAS_CONFIG` (use a different `saras.toml`), `SARAS_STATE_DIR` (where Saras keeps its local data, including your notes in `notes.db`).
 
 ---
 
@@ -117,7 +120,7 @@ Full details and troubleshooting: `docs/attendee.md`.
 
 ### C2. A Google account for Saras (Stories 1, 5, 6)
 
-Create a **free Gmail account** for Saras, e.g. "Saras, Loknath's assistant". Google may ask for a phone number.
+Create a **free Gmail account** for Saras, e.g. "Saras, Ada's assistant". Google may ask for a phone number.
 
 - **Joining Meet:** Saras joins as a **guest**, and someone in the meeting clicks Admit. (Signing the bot in to Meet needs a paid Google Workspace account on your own domain, per Attendee's docs; without one, guest is the mode.)
 - **Calendar:** you invite this account to meetings you want Saras at (Story 6).
@@ -170,14 +173,14 @@ No GPU or Modal account? `--local` (`pip install -e ".[local]"`) runs speech on 
 4. Open the **OAuth consent screen** for the project, choose *External*, and add **Saras's own Google account** as a test user (an app in testing mode only lets listed test users sign in). Without this, Google refuses the sign-in.
 5. Run `saras calendar connect`. A browser opens; sign in as **Saras's** account (not yours) and allow calendar access. Saras keeps only a refresh token, in `~/.saras/google-calendar-token.json` (readable only by you), and never logs it. To disconnect, delete that file and remove Saras at myaccount.google.com/permissions.
 6. Invite **Saras's account** to a meeting that has a Google Meet link. Check with `saras upcoming` after the daemon's first calendar read.
-7. Leave `saras daemon` running (it needs `ATTENDEE_API_KEY`, `GEMINI_API_KEY` and, for briefings and skip notices, the Gmail variables from C6). Your computer must be on at meeting times. Start-on-login and keep-awake come with Story 9.
+7. Leave `saras daemon` running (it needs `ATTENDEE_API_KEY`, `GEMINI_API_KEY` and, for briefings and skip notices, the Gmail variables from C6). Your computer must be on at meeting times: `saras service install` starts Saras at login and Saras keeps the computer awake around meetings (section C10).
 
 Day to day: `saras upcoming` (what Saras will attend, or skipped and why), `saras schedule <meet-url> 10:30` (a meeting you cannot invite Saras to; times are in your `owner.time_zone`), `saras skip <code|title|next>`. Meetings on Zoom or Teams are skipped and you get a short email. Of two overlapping meetings Saras attends the one that starts first and emails you about the other.
 
 ### C8. Your page and live controls (Story 7): nothing new to sign up for
 
 1. Build the page once: `cd ui && npm install && npm run build` (needs Node.js, see section A).
-2. Run `saras daemon`. It prints `Your page: http://localhost:8787`. Open it on the same computer. It never listens on the network; to reach it from your phone, wait for Story 9 (a private network such as Tailscale), and never expose it to the internet.
+2. Run `saras daemon`. It prints `Your page: http://localhost:8787`. Open it on the same computer. It never listens on the network; to reach it from your phone use a private network such as Tailscale (`docs/phone-access.md`), and never expose it to the internet.
 3. Pages: **Upcoming** (skip, join signed in or as a guest, notetaker-only), **Live** (Pause, Stop notes, Leave), **Update** (edit, regenerate, cancel), **Notes**, **Voice** (record in the browser or upload, quality check, "hear it"), **Briefings** (last 30 days), **Settings** (repos, display names, chime-ins, GPU and Gemini budgets, keep-meetings). Settings are written to `saras.toml`; restart the daemon for them to apply.
 4. An hour before each meeting you get an **"update ready" email** with the text and a link to the Update page. Saras speaks that update unless you edit or cancel it. It is sent from Saras's Gmail (C6); without Gmail it is skipped.
 5. During a meeting, from the page, the terminal (`saras pause`, `saras resume`, `saras stop-notes`, `saras leave`), the meeting chat (`saras pause`, `saras resume`, `saras stop notes`, `saras leave`; only from the names in `owner.display_names`), or out loud ("Saras, pause"; "Saras, stop taking notes"; "Saras, you can leave"). **Anyone** in the meeting can tell Saras to stop recording or to leave, and it does so and says so in the briefing; pause and resume obey only you.
@@ -192,6 +195,16 @@ Day to day: `saras upcoming` (what Saras will attend, or skipped and why), `sara
 5. Optional: turn on `eval_capture` (and `keep_meetings`) only if you want real meetings turned into scenarios. Captured drafts land in `evals/captured/` with every participant name replaced; you mark the expected actions yourself. Turn both off again afterwards; with `eval_capture` off the command refuses.
 
 See `docs/evals.md`.
+
+### C10. Local install (Story 9): nothing new to sign up for
+
+1. `./setup.sh` / `.\setup.ps1` once, then `saras init`: it asks for each account above in order, with a link and a one-line reason, **checks every answer as you enter it**, lets you skip a step and come back (`saras init --only gemini`, `saras init --list`, `saras init --redo`), and remembers where you were. Progress is kept in `~/.saras/init-progress.json`.
+2. `saras doctor` checks Docker and Attendee, Saras's Google sign-in, calendar access, Modal (and the month's GPU estimate), Gemini, Gmail, GitHub, the voice sample, disk space, that nothing listens beyond this computer, and whether the computer will stay awake for the next meeting. Each problem comes with its fix. It exits with 1 when something fails.
+3. `saras service install` starts `saras daemon` when you log in (Task Scheduler on Windows, a systemd user service on Linux, launchd on macOS; no administrator rights). `saras service status` and `saras service uninstall` (which also stops it).
+4. Keep-awake is automatic while `saras daemon` runs: from 10 minutes before a meeting until it is over the computer is stopped from sleeping (Windows `SetThreadExecutionState`, Linux `systemd-inhibit`, macOS `caffeinate`), and released afterwards. If the computer was off and a meeting was missed you get a short email.
+5. `saras update` pulls the latest code, reinstalls and migrates; `saras.toml`, `.env` and your notes are kept, and a safety copy is saved in `~/.saras/backups/` first. `saras backup [file]` and `saras restore <file> [--force]` save and bring back notes, settings and the voice-sample record, never keys.
+6. Phone access is optional and not built in: `docs/phone-access.md` (Tailscale).
+7. The repo is under the MIT licence (`LICENSE`). To let others clone it, make the repository public or add them as collaborators; confirm the licence before release.
 
 ---
 
