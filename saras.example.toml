@@ -54,6 +54,10 @@ context_days = 14                                   # days of activity and notes
 retry_minutes = 30   # a failed send is retried with backoff this long; the briefing is always kept locally
 keep_days = 30       # days the local copy of each briefing is kept
 
+[ui]
+# `saras daemon` serves your page on this computer only (127.0.0.1). Build it once: cd ui && npm install && npm run build
+# port = 8787
+
 [calendar]
 # `saras daemon` reads Saras's own Google calendar (SARAS_GOOGLE_CLIENT_FILE in .env, then `saras calendar connect`).
 # Invite Saras's account to a Google Meet meeting and everything else happens by itself.
