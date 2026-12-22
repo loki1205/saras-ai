@@ -63,6 +63,15 @@ class Settings:
     context_days: int = 14
     max_context_tokens: int = 4000
     update_path: Path = Path("update.md")
+    # email briefing (Story 5)
+    gmail_address: str = ""  # Saras's own Gmail account: briefings are sent from it
+    gmail_app_password: str = field(default="", repr=False)
+    briefing_to: str = ""  # where briefings go; the owner's email when empty
+    smtp_host: str = "smtp.gmail.com"
+    smtp_port: int = 465  # 465 = TLS from the start, 587 = STARTTLS, anything else = plain (tests only)
+    briefing_retry_minutes: float = 30
+    briefing_keep_days: int = 30
+    keep_meetings: bool = False  # keep the transcript, audio and record after the briefing is sent
     realtime_host: str = "0.0.0.0"
     realtime_port: int = 8765
     realtime_public_url: str = "ws://host.docker.internal:8765"
@@ -76,7 +85,7 @@ class Settings:
 
     @property
     def secrets(self) -> list[str]:
-        return [s for s in (self.attendee_api_key, self.speech_secret, self.modal_token_id, self.modal_token_secret, self.gemini_api_key, self.github_token) if s]
+        return [s for s in (self.attendee_api_key, self.speech_secret, self.modal_token_id, self.modal_token_secret, self.gemini_api_key, self.github_token, self.gmail_app_password) if s]
 
     def require_gemini_key(self) -> str:
         if not self.gemini_api_key:
@@ -87,6 +96,25 @@ class Settings:
         if not self.github_token:
             raise ConfigError("SARAS_GITHUB_TOKEN is not set. Put it in .env (see OWNER-SETUP.md, section C5).")
         return self.github_token
+
+    @property
+    def briefing_recipient(self) -> str:
+        return self.briefing_to or self.owner.email
+
+    def require_mail(self) -> None:
+        missing = [n for n, v in (("GMAIL_ADDRESS", self.gmail_address), ("GMAIL_APP_PASSWORD", self.gmail_app_password)) if not v]
+        if missing:
+            raise ConfigError(f"{' and '.join(missing)} not set. Put them in .env (see OWNER-SETUP.md, section C6).")
+        if not self.briefing_recipient:
+            raise ConfigError("No address to send briefings to: set BRIEFING_TO in .env or owner.email in saras.toml.")
+
+    @property
+    def meetings_dir(self) -> Path:
+        return self.state_dir / "meetings"
+
+    @property
+    def briefings_dir(self) -> Path:
+        return self.state_dir / "briefings"
 
     @property
     def notes_db(self) -> Path:
@@ -194,6 +222,13 @@ def load_settings(
         kwargs["context_days"] = int(wk["context_days"])
     if "update_path" in wk:
         kwargs["update_path"] = Path(wk["update_path"])
+    bf = data.get("briefing", {})
+    for key, attr, cast in [("smtp_host", "smtp_host", str), ("smtp_port", "smtp_port", int),
+                            ("retry_minutes", "briefing_retry_minutes", float), ("keep_days", "briefing_keep_days", int)]:
+        if key in bf:
+            kwargs[attr] = cast(bf[key])
+    if "keep_meetings" in data:
+        kwargs["keep_meetings"] = bool(data["keep_meetings"])
     if merged.get("SARAS_STATE_DIR"):
         kwargs["state_dir"] = Path(merged["SARAS_STATE_DIR"])
     return Settings(
@@ -204,5 +239,8 @@ def load_settings(
         modal_token_secret=merged.get("MODAL_TOKEN_SECRET", ""),
         gemini_api_key=merged.get("GEMINI_API_KEY", ""),
         github_token=merged.get("SARAS_GITHUB_TOKEN", ""),
+        gmail_address=merged.get("GMAIL_ADDRESS", ""),
+        gmail_app_password=merged.get("GMAIL_APP_PASSWORD", ""),
+        briefing_to=merged.get("BRIEFING_TO", ""),
         **kwargs,
     )
