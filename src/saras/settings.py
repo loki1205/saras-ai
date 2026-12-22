@@ -38,6 +38,16 @@ class Settings:
     owner: Owner
     attendee_api_key: str = field(default="", repr=False)
     attendee_base_url: str = "http://localhost:8000"
+    # speech (Story 2)
+    speech_secret: str = field(default="", repr=False)  # shared secret for the Modal websocket
+    modal_token_id: str = field(default="", repr=False)
+    modal_token_secret: str = field(default="", repr=False)
+    modal_url: str = ""  # websocket URL of the deployed saras-speech app (saved by `saras warm`)
+    gpu: str = "T4"
+    gpu_hourly_usd: float = 0.59  # Modal T4 list price, used for the spend estimate only
+    monthly_limit_usd: float = 25.0
+    gpu_idle_seconds: int = 300
+    voice_volume: str = "saras-voice"
     realtime_host: str = "0.0.0.0"
     realtime_port: int = 8765
     realtime_public_url: str = "ws://host.docker.internal:8765"
@@ -51,7 +61,7 @@ class Settings:
 
     @property
     def secrets(self) -> list[str]:
-        return [s for s in (self.attendee_api_key,) if s]
+        return [s for s in (self.attendee_api_key, self.speech_secret, self.modal_token_id, self.modal_token_secret) if s]
 
     def require_api_key(self) -> str:
         if not self.attendee_api_key:
@@ -115,6 +125,20 @@ def load_settings(
         kwargs["realtime_public_url"] = f"ws://host.docker.internal:{int(r['port'])}"
     if "public_url" in r:
         kwargs["realtime_public_url"] = r["public_url"].rstrip("/")
+    sp = data.get("speech", {})
+    for key, attr, cast in [("gpu", "gpu", str), ("gpu_hourly_usd", "gpu_hourly_usd", float),
+                            ("monthly_limit_usd", "monthly_limit_usd", float),
+                            ("idle_seconds", "gpu_idle_seconds", int), ("modal_url", "modal_url", str),
+                            ("voice_volume", "voice_volume", str)]:
+        if key in sp:
+            kwargs[attr] = cast(sp[key])
     if merged.get("SARAS_STATE_DIR"):
         kwargs["state_dir"] = Path(merged["SARAS_STATE_DIR"])
-    return Settings(owner=owner, attendee_api_key=merged.get("ATTENDEE_API_KEY", ""), **kwargs)
+    return Settings(
+        owner=owner,
+        attendee_api_key=merged.get("ATTENDEE_API_KEY", ""),
+        speech_secret=merged.get("SARAS_SPEECH_SECRET", ""),
+        modal_token_id=merged.get("MODAL_TOKEN_ID", ""),
+        modal_token_secret=merged.get("MODAL_TOKEN_SECRET", ""),
+        **kwargs,
+    )
