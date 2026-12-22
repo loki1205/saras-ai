@@ -1,0 +1,39 @@
+name: Tests
+on:
+  push: {branches: [main]}
+  pull_request:
+jobs:
+  pytest:
+    name: pytest (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - if: runner.os == 'Windows'
+        run: choco install ffmpeg -y --no-progress
+      - run: python -m pip install --upgrade pip && pip install -e ".[dev]"
+      - run: pytest -q
+
+  # Follows the README quick start on a clean Linux runner: ./setup.sh, then `saras init` and `saras doctor`, against fake services.
+  quickstart:
+    name: quick start (clean Linux runner)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: ./setup.sh (the Attendee images and the page are built by hand on a real install)
+        run: ./setup.sh
+        env:
+          SARAS_SETUP_SKIP_DOCKER: "1"
+          SARAS_SETUP_SKIP_UI: "1"
+      - name: saras init and saras doctor against fake services
+        run: .venv/bin/python -m tests.quickstart_ci
