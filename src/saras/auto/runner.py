@@ -7,16 +7,32 @@ from zoneinfo import ZoneInfo
 
 from ..logs import log
 from ..settings import Settings
+from ..work.update import read_update
 from .model import Meeting
 
 
 class RealRunner:
-    def __init__(self, settings: Settings, local: bool = False):
+    def __init__(self, settings: Settings, local: bool = False, update_notifier=None):
+        from .notices import make_update_notifier
+
         self.settings, self.local = settings, local
+        self.update_notifier = update_notifier or make_update_notifier(settings)
         self._attend = None
 
     async def prepare(self, m: Meeting) -> None:
-        """Write update.md for this meeting (a hand-edited one is kept)."""
+        """Write update.md for this meeting (a hand-edited one is kept), then email "update ready"."""
+        res = await self._prepare(m, force=False)
+        if res is not None and res.written and not res.kept_edit:
+            try:
+                await self.update_notifier(m, read_update(self.settings.update_path))
+            except Exception as e:  # the update is written either way
+                log.warning("could not send the update-ready email: %s", e)
+
+    async def regenerate(self) -> None:
+        """The Update page's Regenerate: prepare again for the next meeting, ignoring edits."""
+        await self._prepare(None, force=True)
+
+    async def _prepare(self, m: Meeting | None, force: bool):
         from .. import cli
         from ..brain.llm import GeminiLLM
         from ..work.prepare import prepare
@@ -24,12 +40,14 @@ class RealRunner:
         llm = GeminiLLM(self.settings.require_gemini_key(), self.settings.gemini_model)
         store, reader = cli._work_sources(self.settings)
         try:
-            res = await prepare(self.settings, reader, store, llm, meeting=datetime.fromtimestamp(m.start, ZoneInfo(self.settings.owner.time_zone)))
+            res = await prepare(self.settings, reader, store, llm, force=force,
+                                meeting=datetime.fromtimestamp(m.start, ZoneInfo(self.settings.owner.time_zone)) if m else None)
         finally:
             store.close()
             await cli._close_reader(reader)
             await llm.close()
-        log.info("update for %r %s", m.title, "kept (edited by hand)" if res.kept_edit else "prepared")
+        log.info("update for %r %s", m.title if m else "the next meeting", "kept (edited by hand)" if res.kept_edit else "prepared")
+        return res
 
     async def warm(self, m: Meeting) -> None:
         if self.local:

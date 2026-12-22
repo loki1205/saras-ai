@@ -80,6 +80,7 @@ class Settings:
     warm_lead_minutes: float = 3  # start the speech GPU this long before the start
     late_start_minutes: float = 10  # join at once if a marked meeting is under way and younger than this
     calendar_horizon_hours: float = 48  # how far ahead the calendar is read
+    ui_port: int = 8787  # the local page (Story 7); it only ever listens on 127.0.0.1
     realtime_host: str = "0.0.0.0"
     realtime_port: int = 8765
     realtime_public_url: str = "ws://host.docker.internal:8765"
@@ -257,6 +258,9 @@ def load_settings(
                             ("late_start_minutes", "late_start_minutes", float), ("horizon_hours", "calendar_horizon_hours", float)]:
         if key in cal:
             kwargs[attr] = cast(cal[key])
+    ui = data.get("ui", {})
+    if "port" in ui:
+        kwargs["ui_port"] = int(ui["port"])
     if "keep_meetings" in data:
         kwargs["keep_meetings"] = bool(data["keep_meetings"])
     if merged.get("SARAS_STATE_DIR"):

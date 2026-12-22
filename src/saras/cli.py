@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import os
 import signal
 import subprocess
 import sys
@@ -339,6 +340,25 @@ async def _voice_test(settings: Settings, args) -> int:
     return 0
 
 
+async def _start_page(settings: Settings, store, runner, args):
+    """The local page (Story 7), served from the daemon on 127.0.0.1. A busy port is a warning, not a stop."""
+    from .speech.voice import ModalVolumeStore
+    from .web.app import WebContext
+    from .web.server import WebServer
+
+    ctx = WebContext(settings, store, Path(args.config or os.environ.get("SARAS_CONFIG") or "saras.toml"),
+                     live=lambda: runner.live, voice_store=lambda: ModalVolumeStore(settings),
+                     speech=lambda: make_speech(settings, args.local),
+                     regenerate=runner.regenerate if settings.gemini_api_key else None)
+    web = WebServer(ctx, settings.ui_port)
+    try:
+        await web.start()
+    except (OSError, RuntimeError, SystemExit) as e:
+        print(f"saras: the page could not start on port {settings.ui_port} ({e}); change [ui] port in saras.toml. Meetings still run.", file=sys.stderr)
+        return None
+    return web
+
+
 async def _daemon(settings: Settings, args) -> int:
     from .auto.daemon import Daemon
     from .auto.gcal import GoogleCalendar
@@ -356,16 +376,22 @@ async def _daemon(settings: Settings, args) -> int:
     if not (settings.gmail_address and settings.gmail_app_password):
         print("saras: Gmail is not set up (see OWNER-SETUP.md, C6): briefings and skip notices cannot be emailed.", file=sys.stderr)
     store = JobStore(settings.jobs_db)
-    daemon = Daemon(settings, store, api, RealRunner(settings, args.local), notify=make_notifier(settings))
+    runner = RealRunner(settings, args.local)
+    daemon = Daemon(settings, store, api, runner, notify=make_notifier(settings))
+    web = await _start_page(settings, store, runner, args)
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(sig, stop.set)
+    if web is not None:
+        print(f"Your page: http://localhost:{web.port}  (this computer only)")
     print("Saras is running. It reads its calendar every "
           f"{settings.calendar_poll_minutes:g} minutes and attends the meetings it is invited to. Ctrl-C to stop.")
     try:
         await daemon.run(stop)
     finally:
+        if web is not None:
+            await web.stop()
         if api is not None:
             await api.close()
         store.close()
