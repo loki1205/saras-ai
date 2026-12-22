@@ -1,0 +1,120 @@
+"""One settings module: secrets from .env / environment, owner and options from saras.toml."""
+
+from __future__ import annotations
+
+import os
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+
+
+class ConfigError(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class Owner:
+    """The person Saras stands in for. Nothing about any one person is hard-coded."""
+
+    name: str
+    email: str = ""
+    time_zone: str = "UTC"
+    display_names: tuple[str, ...] = ()
+
+    @property
+    def bot_display_name(self) -> str:
+        return f"Saras ({self.name}'s AI assistant)"
+
+    @property
+    def announcement(self) -> str:
+        return (
+            f"Hi, I'm Saras, {self.name}'s AI assistant. I'm taking notes for them "
+            "and may answer questions about their work."
+        )
+
+
+@dataclass(frozen=True)
+class Settings:
+    owner: Owner
+    attendee_api_key: str = field(default="", repr=False)
+    attendee_base_url: str = "http://localhost:8000"
+    realtime_host: str = "0.0.0.0"
+    realtime_port: int = 8765
+    realtime_public_url: str = "ws://host.docker.internal:8765"
+    caption_language: str = "en-US"
+    max_meeting_minutes: float = 90
+    alone_grace_seconds: float = 20
+    join_timeout_seconds: float = 600
+    poll_interval_seconds: float = 1.0
+    state_dir: Path = field(default_factory=lambda: Path.home() / ".saras")
+    recordings_dir: Path = Path("recordings")
+
+    @property
+    def secrets(self) -> list[str]:
+        return [s for s in (self.attendee_api_key,) if s]
+
+    def require_api_key(self) -> str:
+        if not self.attendee_api_key:
+            raise ConfigError("ATTENDEE_API_KEY is not set. Put it in .env (see docs/attendee.md).")
+        return self.attendee_api_key
+
+
+def parse_env_file(path: Path) -> dict[str, str]:
+    values: dict[str, str] = {}
+    if not path.is_file():
+        return values
+    for line in path.read_text().splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        values[key.strip()] = value.strip().strip("'\"")
+    return values
+
+
+def load_settings(
+    config_path: Path | str | None = None,
+    env: dict[str, str] | None = None,
+    env_file: Path | str = ".env",
+) -> Settings:
+    """Read saras.toml (or $SARAS_CONFIG) and .env. Real environment variables win over .env."""
+    merged = parse_env_file(Path(env_file))
+    merged.update(os.environ if env is None else env)
+
+    path = Path(config_path or merged.get("SARAS_CONFIG") or "saras.toml")
+    if not path.is_file():
+        raise ConfigError(
+            f"No config file at {path}. Copy saras.example.toml to saras.toml and fill in the owner."
+        )
+    try:
+        data = tomllib.loads(path.read_text())
+    except tomllib.TOMLDecodeError as e:
+        raise ConfigError(f"{path} is not valid TOML: {e}") from e
+
+    o = data.get("owner") or {}
+    if not o.get("name"):
+        raise ConfigError(f"{path}: [owner] name is required.")
+    owner = Owner(
+        name=o["name"],
+        email=o.get("email", ""),
+        time_zone=o.get("time_zone", "UTC"),
+        display_names=tuple(o.get("display_names") or (o["name"],)),
+    )
+    m, a, r = data.get("meetings", {}), data.get("attendee", {}), data.get("realtime", {})
+    kwargs: dict = {}
+    if "max_minutes" in m:
+        kwargs["max_meeting_minutes"] = float(m["max_minutes"])
+    if "caption_language" in m:
+        kwargs["caption_language"] = m["caption_language"]
+    if "alone_grace_seconds" in m:
+        kwargs["alone_grace_seconds"] = float(m["alone_grace_seconds"])
+    if "base_url" in a:
+        kwargs["attendee_base_url"] = a["base_url"].rstrip("/")
+    if "port" in r:
+        kwargs["realtime_port"] = int(r["port"])
+        kwargs["realtime_public_url"] = f"ws://host.docker.internal:{int(r['port'])}"
+    if "public_url" in r:
+        kwargs["realtime_public_url"] = r["public_url"].rstrip("/")
+    if merged.get("SARAS_STATE_DIR"):
+        kwargs["state_dir"] = Path(merged["SARAS_STATE_DIR"])
+    return Settings(owner=owner, attendee_api_key=merged.get("ATTENDEE_API_KEY", ""), **kwargs)

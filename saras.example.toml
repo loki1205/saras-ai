@@ -1,0 +1,21 @@
+# Copy to saras.toml (git-ignored) and fill in the owner. Nothing about any
+# particular person is hard-coded in Saras: everything comes from here.
+[owner]
+name = "Your Name"
+# Names people use for you in meetings (used in later stories to notice when you are addressed)
+display_names = ["Your Name", "Nickname"]
+email = "you@example.com"
+time_zone = "Europe/Oslo"
+
+[meetings]
+max_minutes = 90            # Saras leaves after this long
+caption_language = "en-US"  # Meet caption language; only names and timing are relied on
+alone_grace_seconds = 20    # leave this long after everyone else has left
+
+[attendee]
+base_url = "http://localhost:8000"
+
+[realtime]
+port = 8765
+# Address Attendee (inside Docker) uses to reach Saras's audio server
+public_url = "ws://host.docker.internal:8765"

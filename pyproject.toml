@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "saras"
+version = "0.1.0"
+description = "An AI stand-in that joins meetings for its owner"
+requires-python = ">=3.12"
+dependencies = [
+    "aiohttp>=3.9",
+    "numpy>=1.26",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-asyncio>=0.23"]
+
+[project.scripts]
+saras = "saras.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+pythonpath = ["."]
+markers = ["live: needs a real Meet call and ATTENDEE_API_KEY + SARAS_TEST_MEET_URL (skipped otherwise)"]
+filterwarnings = ["ignore::DeprecationWarning"]
