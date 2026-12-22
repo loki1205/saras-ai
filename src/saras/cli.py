@@ -19,6 +19,7 @@ from .testcall import run_test_call
 from .speech import gpu
 from .speech.budget import BudgetExceeded
 from .speech.client import SpeechError
+from .auto.gcal import CalendarError
 from .brain.llm import LLMError
 from .work.github import GitHubError
 from .speech.voice import ModalVolumeStore, VoiceSampleError, set_voice
@@ -102,6 +103,18 @@ def build_parser() -> argparse.ArgumentParser:
         x = bsub.add_parser(name, help=h)
         x.add_argument("meeting", nargs="?", default="latest", help="meeting id (the record's file name), a prefix, or 'latest'")
     sub.add_parser("context", help="print the work context the brain will see")
+
+    d = sub.add_parser("daemon", help="run on its own: read Saras's calendar, prepare, join, take part, leave and send each briefing")
+    d.add_argument("--local", action="store_true", help="laptop mode: faster-whisper small + Kokoro, no Modal")
+    sub.add_parser("upcoming", help="the meetings Saras will attend (and the ones it skipped, with why)")
+    sc = sub.add_parser("schedule", help="add a one-off Google Meet meeting without an invite")
+    sc.add_argument("url")
+    sc.add_argument("time", help="HH:MM (next time it is that) or YYYY-MM-DDTHH:MM, in your time zone")
+    sc.add_argument("--minutes", type=float, default=60, help="how long the meeting is (default 60)")
+    sk = sub.add_parser("skip", help="do not attend one meeting")
+    sk.add_argument("meeting", help="the code from `saras upcoming`, part of the title, or `next`")
+    cal = sub.add_parser("calendar", help="Saras's Google Calendar")
+    cal.add_argument("calendar_command", choices=["connect"], help="connect: sign in as Saras's Google account (once)")
     return p
 
 
@@ -131,15 +144,17 @@ async def _echo_call(settings: Settings, args) -> int:
     return 0
 
 
-async def _attend(settings: Settings, args) -> int:
+async def attend_url(settings: Settings, url: str, mode: JoinMode, update_path: Path, local: bool, title: str = "",
+                     signals: bool = True, on_start=None):
+    """Join `url`, take part, leave, and send the briefing. Used by `saras attend` and by the daemon."""
     from .brain.attend import Attend, read_text
     from .brain.llm import GeminiLLM
 
     from .work.prepare import work_context
     from .work.update import read_update
 
-    if not args.update.is_file():
-        print(f"saras: no update at {args.update}; Saras will have nothing to report (write one, or pass --update).", file=sys.stderr)
+    if not update_path.is_file():
+        print(f"saras: no update at {update_path}; Saras will have nothing to report (write one, or pass --update).", file=sys.stderr)
     llm = GeminiLLM(settings.require_gemini_key(), settings.gemini_model)
     store, reader = _work_sources(settings)
     try:
@@ -149,17 +164,26 @@ async def _attend(settings: Settings, args) -> int:
         if reader is not None and hasattr(reader.fetch, "close"):
             await reader.fetch.close()
     adapter = GoogleMeetAdapter(settings)
-    mode = JoinMode.GUEST if args.guest else JoinMode.SIGNED_IN
-    loop = asyncio.get_running_loop()
-    attend = Attend(adapter, make_speech(settings, args.local), llm, settings,
-                    read_update(args.update), "", context)
-    for sig in (signal.SIGINT, signal.SIGTERM):
-        loop.add_signal_handler(sig, lambda: asyncio.ensure_future(attend.session.close("interrupted")))
+    attend = Attend(adapter, make_speech(settings, local), llm, settings, read_update(update_path), "", context,
+                    presence_settle_s=2.0, title=title)
+    if on_start:
+        on_start(attend)
+    if signals:
+        loop = asyncio.get_running_loop()
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            loop.add_signal_handler(sig, lambda: asyncio.ensure_future(attend.session.close("interrupted")))
     try:
-        record = await attend.run(args.url, mode)
+        await attend.run(url, mode)
     finally:
         await adapter.client.close()
     await _send_briefing(settings, attend.record_path)
+    return attend
+
+
+async def _attend(settings: Settings, args) -> int:
+    mode = JoinMode.GUEST if args.guest else JoinMode.SIGNED_IN
+    attend = await attend_url(settings, args.url, mode, args.update, args.local)
+    record = attend.record
     lat = sorted(x.latency_s for x in record.said if x.latency_s is not None)
     print(f"Left: {record.end_reason}. Saras spoke {len(record.said)} times, deferred {len(record.deferred)}, "
           f"was interrupted {record.interruptions} times. Cost ~${record.cost.get('usd', 0):.4f}"
@@ -308,6 +332,66 @@ async def _voice_test(settings: Settings, args) -> int:
     return 0
 
 
+async def _daemon(settings: Settings, args) -> int:
+    from .auto.daemon import Daemon
+    from .auto.gcal import GoogleCalendar
+    from .auto.notices import make_notifier
+    from .auto.runner import RealRunner
+    from .auto.store import JobStore
+
+    settings.require_api_key()
+    settings.require_gemini_key()
+    api = None
+    if settings.google_client_file:
+        api = GoogleCalendar(settings)
+    else:
+        print("saras: SARAS_GOOGLE_CLIENT_FILE is not set, so the calendar is not read; only meetings added with `saras schedule` will be attended.", file=sys.stderr)
+    if not (settings.gmail_address and settings.gmail_app_password):
+        print("saras: Gmail is not set up (see OWNER-SETUP.md, C6): briefings and skip notices cannot be emailed.", file=sys.stderr)
+    store = JobStore(settings.jobs_db)
+    daemon = Daemon(settings, store, api, RealRunner(settings, args.local), notify=make_notifier(settings))
+    stop = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        loop.add_signal_handler(sig, stop.set)
+    print("Saras is running. It reads its calendar every "
+          f"{settings.calendar_poll_minutes:g} minutes and attends the meetings it is invited to. Ctrl-C to stop.")
+    try:
+        await daemon.run(stop)
+    finally:
+        if api is not None:
+            await api.close()
+        store.close()
+    return 0
+
+
+def _auto_command(settings: Settings, args) -> int:
+    from .auto import commands
+    from .auto.model import SKIPPED
+    from .auto.store import JobStore
+    from .work.window import local_now
+
+    store = JobStore(settings.jobs_db)
+    try:
+        now = local_now(settings.owner.time_zone)
+        if args.command == "upcoming":
+            lines = commands.upcoming_lines(settings, store, now.timestamp())
+            print("\n".join(lines) if lines else "No meetings are scheduled. Invite Saras's Google account to one, or: saras schedule <meet-url> <time>")
+        elif args.command == "schedule":
+            m = commands.schedule_meeting(settings, store, args.url, args.time, now, args.minutes)
+            if m.state == SKIPPED:
+                print(f"Added {m.when(settings.owner.time_zone)}, but it will be skipped: {m.reason}")
+            else:
+                print(f"Scheduled {m.url} for {m.when(settings.owner.time_zone)} ({settings.owner.time_zone}). "
+                      "The update is prepared an hour before; keep `saras daemon` running.")
+        else:
+            m = commands.skip_meeting(store, args.meeting, now.timestamp())
+            print(f"Saras will not attend {m.title!r} ({m.when(settings.owner.time_zone)}).")
+        return 0
+    finally:
+        store.close()
+
+
 async def _join(settings: Settings, url: str, mode: JoinMode) -> int:
     adapter = GoogleMeetAdapter(settings)
     session = CallSession(adapter, settings, on_caption=lambda c: print(format_caption(c), flush=True))
@@ -384,12 +468,22 @@ def main(argv: list[str] | None = None) -> int:
             return asyncio.run(_briefing(settings, args))
         if args.command == "context":
             return asyncio.run(_context(settings))
+        if args.command in ("upcoming", "schedule", "skip"):
+            return _auto_command(settings, args)
+        if args.command == "calendar":
+            from .auto import gcal
+
+            asyncio.run(gcal.connect(settings))
+            print("Saras is connected to Google Calendar. Invite Saras's account to a meeting, then run: saras daemon")
+            return 0
         if args.command == "prepare":
             return asyncio.run(_prepare(settings, args))
         if args.command == "leave":
             asyncio.run(call_control(settings, "POST", "/leave"))
             print("Leaving the call.")
             return 0
+        if args.command == "daemon":
+            return asyncio.run(_daemon(settings, args))
         settings.require_api_key()
         if args.command == "attend":
             return asyncio.run(_attend(settings, args))
@@ -400,7 +494,7 @@ def main(argv: list[str] | None = None) -> int:
             return asyncio.run(_join(settings, args.url, mode))
         if args.command == "test-call":
             return asyncio.run(_test_call(settings, args))
-    except (ConfigError, NoCurrentCall, BudgetExceeded, SpeechError, LLMError, GitHubError, VoiceSampleError, gpu.ModalError, ValueError, RuntimeError, TimeoutError) as e:
+    except (ConfigError, NoCurrentCall, BudgetExceeded, SpeechError, LLMError, GitHubError, CalendarError, VoiceSampleError, gpu.ModalError, ValueError, RuntimeError, TimeoutError) as e:
         print(f"saras: {e}", file=sys.stderr)
         return 1
     return 0

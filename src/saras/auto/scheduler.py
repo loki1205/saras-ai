@@ -6,7 +6,7 @@ import asyncio
 from collections.abc import Awaitable, Callable
 
 from ..logs import log
-from .model import (ACTIVE, JOB_DROPPED, JOB_DONE, JOB_FAILED, JOB_ORDER, JOB_RUNNING, JOIN, PENDING, RUNNING, SCHEDULED, SKIP_MISSED,
+from .model import (ACTIVE, JOB_DROPPED, JOB_DONE, JOB_FAILED, JOB_ORDER, JOB_RUNNING, JOIN, PENDING, PREPARE, RUNNING, SCHEDULED, SKIP_MISSED,
                     SKIPPED, Job, Meeting)
 from .store import JobStore
 
@@ -37,7 +37,7 @@ class Scheduler:
             if m is None or m.state not in ACTIVE:
                 self.store.set_job(job.id, JOB_DROPPED)
                 continue
-            if self._blocked(job):
+            if self._blocked(job, m, now):
                 continue
             if job.kind == JOIN and now > m.start + self.late_start_s:
                 await self._missed(m, job, now)
@@ -50,8 +50,10 @@ class Scheduler:
             self._tasks.add(t)
             t.add_done_callback(self._tasks.discard)
 
-    def _blocked(self, job: Job) -> bool:
+    def _blocked(self, job: Job, m: Meeting, now: float) -> bool:
         earlier = JOB_ORDER[:JOB_ORDER.index(job.kind)]
+        if job.kind == JOIN and now >= m.start:  # the meeting has begun: only the update is worth waiting for, not the GPU
+            earlier = (PREPARE,)
         return any(j.kind in earlier and j.state in (PENDING, JOB_RUNNING) for j in self.store.jobs_of(job.meeting_id))
 
     async def _missed(self, m: Meeting, job: Job, now: float) -> None:

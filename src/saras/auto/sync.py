@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 from ..logs import log
 from ..settings import Settings
 from .gcal import CalendarApi, CalEvent, parse_event
-from .model import (ACTIVE, CANCELLED, JOIN, RUNNING, SCHEDULED, SKIP_CONFLICT, SKIP_NOT_MEET, SKIPPED, Meeting, job_times)
+from .model import (ACTIVE, CANCELLED, DONE, JOIN, RUNNING, SCHEDULED, SKIP_CONFLICT, SKIP_MISSED, SKIP_NOT_MEET, SKIPPED, Meeting, job_times)
 from .store import JobStore
 
 Notify = Callable[[Meeting], Awaitable[bool]]  # send the skip notice; True once it is sent
@@ -99,8 +99,11 @@ def resolve_conflicts(settings: Settings, store: JobStore, stats: dict | None = 
     """One meeting at a time: of overlapping meetings the one that starts first is attended, the others are skipped."""
     attended: list[Meeting] = []
     # a meeting already under way always wins; then the earliest start
-    ordered = sorted(store.meetings((SCHEDULED, RUNNING, SKIPPED)), key=lambda m: (m.state != RUNNING, m.start, m.id))
+    ordered = sorted(store.meetings((SCHEDULED, RUNNING, SKIPPED, DONE)), key=lambda m: (m.state not in (RUNNING, DONE), m.start, m.id))
     for m in ordered:
+        if m.state == DONE:  # attended already (even if it ended early): it still holds its slot
+            attended.append(m)
+            continue
         if m.state == SKIPPED and m.skip_kind != SKIP_CONFLICT:
             continue
         clash = next((a for a in attended if m.start < a.end and a.start < m.end), None)
@@ -126,7 +129,7 @@ def resolve_conflicts(settings: Settings, store: JobStore, stats: dict | None = 
 async def send_notices(store: JobStore, notify: Notify) -> None:
     """Email the owner about skipped meetings (conflicts, Zoom and Teams links), once each."""
     for m in store.meetings((SKIPPED,)):
-        if m.skip_kind in (SKIP_CONFLICT, SKIP_NOT_MEET) and not m.notified:
+        if m.skip_kind in (SKIP_CONFLICT, SKIP_NOT_MEET, SKIP_MISSED) and not m.notified:
             try:
                 if await notify(m):
                     store.mark(m.id, notified=True)
