@@ -12,8 +12,8 @@ The handoffs say "Loknath" because he is the first user. **Nothing about him is 
 2. **Issue.** An issue is opened for the story, labelled `handoff`. Its body names the handoff:
    `Handoff: handoffs/story-01-joining-layer.md`. Nothing builds yet.
 3. **Build.** Adding the `build` label to the issue starts `.github/workflows/build-story.yml`. Claude Code reads the handoff, builds the story on `story/<issue-number>`, runs the tests and opens a pull request that closes the issue.
-4. **Review** the pull request, then merge.
-5. **Next story.** Merging a story's pull request starts the next story's build automatically (`.github/workflows/chain-next-story.yml`), so the stories build one by one. Your merge is the only gate between them. The chain stops after the last planned story.
+4. **Auto-merge.** When the build has opened the pull request, the workflow runs the tests on that branch. If they pass, it merges the pull request and starts the next story's build, so the stories build one by one with no one waiting. If the tests fail or no pull request was opened, it comments and the chain stops.
+5. **Manual merges** also start the next story (`.github/workflows/chain-next-story.yml`), for a pull request that was fixed and merged by hand.
 
 Build stories in order: each builds on the ones merged before it. To build again after a failed run, remove the `build` label and add it back.
 

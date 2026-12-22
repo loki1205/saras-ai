@@ -77,3 +77,34 @@ jobs:
             5. Comment on the issue with the PR link.
         env:
           GH_TOKEN: ${{ github.token }}
+
+      # Auto-merge: if Claude opened the story's PR and its tests pass, merge it
+      # and start the next story. Tests failing stops the chain with a comment.
+      - name: Test, merge and start the next story
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          PR=$(gh pr list -R "$REPO" --head "story/$ISSUE" --state open --json number --jq '.[0].number')
+          if [ -z "$PR" ]; then
+            gh issue comment "$ISSUE" -R "$REPO" --body "The build finished without opening a pull request, so nothing was merged and the chain stops here."
+            exit 1
+          fi
+          git fetch -q origin "story/$ISSUE"
+          git checkout -q FETCH_HEAD
+          if [ -f pyproject.toml ]; then pip install -q -e ".[dev]"; fi
+          if ! pytest -q; then
+            gh pr comment "$PR" -R "$REPO" --body "Tests failed on this branch, so it was not merged automatically. The chain of story builds stops here until it is fixed."
+            exit 1
+          fi
+          gh pr merge "$PR" -R "$REPO" --merge --delete-branch
+          next=$((ISSUE + 1))
+          state=$(gh issue view "$next" -R "$REPO" --json state,labels --jq '.state + " " + ([.labels[].name] | join(","))' 2>/dev/null || true)
+          case "$state" in
+            OPEN*handoff*)
+              gh issue edit "$next" -R "$REPO" --add-label build
+              gh issue comment "$next" -R "$REPO" --body "Story #$ISSUE passed its tests and was merged automatically, so this story's build has started."
+              gh workflow run build-story.yml -R "$REPO" -f issue="$next"
+              ;;
+            *) echo "No open planned story #$next; the chain stops here." ;;
+          esac
