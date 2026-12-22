@@ -76,6 +76,6 @@ Budget: about 15 hours. Free.
 
 ## 7. Owner setup needed
 
-- A free Google Cloud project with the Calendar API enabled and an OAuth client (desktop app); then `saras calendar connect`, signing in as Saras's account.
+- A free Google Cloud project with the Calendar API enabled and an OAuth client (desktop app), its file path as `SARAS_GOOGLE_CLIENT_FILE` in `.env`; then `saras calendar connect`, signing in as Saras's account.
 - Your display names as they appear in meetings (`me.display_names` in config).
 - Invite Saras's account to the meetings you want it at.

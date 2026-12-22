@@ -69,6 +69,9 @@ jobs:
                Anything that needs a real meeting, a GPU, or a paid key (Gemini, Modal, Gmail) must
                have a fake or mock so the tests run here without secrets; mark live tests to skip
                when their key is missing.
+               If the story adds any setting, secret, account or setup step, add it to
+               OWNER-SETUP.md (both the "Every setting" tables and the account steps),
+               .env.example and saras.example.toml, replacing any *planned* entry.
             4. Commit in small, clear steps, push the branch, and open a pull request with
                `gh pr create`. The PR body must include "Closes #${{ github.event.issue.number || inputs.issue }}",
                a summary of what was built, and the handoff's checklist with each item ticked or

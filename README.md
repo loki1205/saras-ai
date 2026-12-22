@@ -4,6 +4,7 @@ An AI stand-in for meetings you can't attend. Saras joins the call as your assis
 
 - PRD: https://claude.ai/artifact/GXpvvB2smRvCVKRe5cE6oA
 - Saras is a **local app**: it runs on your own computer. Anyone can use it by cloning this repo and running the setup with their own accounts (see Story 9).
+- **Setting it up:** `OWNER-SETUP.md` lists every account, setting and secret in one place.
 - Stories are planned one at a time and built from handoffs: see `handoffs/README.md`.
 
 ## What it does (v1)

@@ -50,7 +50,7 @@ Budget: about 20 hours. Gemini is the only paid part (a request or two per meeti
 6. Update writer (scripted fake LLM in tests) and `update.md`, keeping Loknath's edits.
 7. `saras prepare` with `--for`.
 8. Wire the work context and notes into Story 3's brain; `saras context`.
-9. Live test, skipped unless `GITHUB_TOKEN`, `GEMINI_API_KEY` and a test repo are set.
+9. Live test, skipped unless `SARAS_GITHUB_TOKEN`, `GEMINI_API_KEY` and a test repo are set.
 
 ## 5. Definition of done
 
@@ -75,5 +75,5 @@ Budget: about 20 hours. Gemini is the only paid part (a request or two per meeti
 
 ## 7. Owner setup needed
 
-- A **fine-grained personal access token** on GitHub, read-only, limited to the repos Saras should use, as `GITHUB_TOKEN` in `.env`. Repos in an organisation may need the organisation to approve the token.
+- A **fine-grained personal access token** on GitHub, read-only, limited to the repos Saras should use, as `SARAS_GITHUB_TOKEN` in `.env` (not `GITHUB_TOKEN`, which GitHub Actions sets itself). Repos in an organisation may need the organisation to approve the token.
 - `saras repos add` for each repo.
