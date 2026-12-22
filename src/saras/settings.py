@@ -72,6 +72,14 @@ class Settings:
     briefing_retry_minutes: float = 30
     briefing_keep_days: int = 30
     keep_meetings: bool = False  # keep the transcript, audio and record after the briefing is sent
+    # calendar and auto-join (Story 6)
+    google_client_file: str = ""  # OAuth client file (desktop app) for Saras's Google Calendar
+    calendar_id: str = "primary"  # Saras's own calendar
+    calendar_poll_minutes: float = 5
+    prepare_lead_minutes: float = 60  # prepare the update this long before the start
+    warm_lead_minutes: float = 3  # start the speech GPU this long before the start
+    late_start_minutes: float = 10  # join at once if a marked meeting is under way and younger than this
+    calendar_horizon_hours: float = 48  # how far ahead the calendar is read
     realtime_host: str = "0.0.0.0"
     realtime_port: int = 8765
     realtime_public_url: str = "ws://host.docker.internal:8765"
@@ -115,6 +123,22 @@ class Settings:
     @property
     def briefings_dir(self) -> Path:
         return self.state_dir / "briefings"
+
+    @property
+    def jobs_db(self) -> Path:
+        return self.state_dir / "schedule.db"
+
+    @property
+    def google_token_file(self) -> Path:
+        return self.state_dir / "google-calendar-token.json"
+
+    def require_google_client(self) -> Path:
+        if not self.google_client_file:
+            raise ConfigError("SARAS_GOOGLE_CLIENT_FILE is not set. Put the path of your Google OAuth client file in .env (see OWNER-SETUP.md, section C7).")
+        path = Path(self.google_client_file).expanduser()
+        if not path.is_file():
+            raise ConfigError(f"SARAS_GOOGLE_CLIENT_FILE points at {path}, which is not a file (see OWNER-SETUP.md, section C7).")
+        return path
 
     @property
     def notes_db(self) -> Path:
@@ -227,6 +251,12 @@ def load_settings(
                             ("retry_minutes", "briefing_retry_minutes", float), ("keep_days", "briefing_keep_days", int)]:
         if key in bf:
             kwargs[attr] = cast(bf[key])
+    cal = data.get("calendar", {})
+    for key, attr, cast in [("calendar_id", "calendar_id", str), ("poll_minutes", "calendar_poll_minutes", float),
+                            ("prepare_lead_minutes", "prepare_lead_minutes", float), ("warm_lead_minutes", "warm_lead_minutes", float),
+                            ("late_start_minutes", "late_start_minutes", float), ("horizon_hours", "calendar_horizon_hours", float)]:
+        if key in cal:
+            kwargs[attr] = cast(cal[key])
     if "keep_meetings" in data:
         kwargs["keep_meetings"] = bool(data["keep_meetings"])
     if merged.get("SARAS_STATE_DIR"):
@@ -242,5 +272,6 @@ def load_settings(
         gmail_address=merged.get("GMAIL_ADDRESS", ""),
         gmail_app_password=merged.get("GMAIL_APP_PASSWORD", ""),
         briefing_to=merged.get("BRIEFING_TO", ""),
+        google_client_file=merged.get("SARAS_GOOGLE_CLIENT_FILE", ""),
         **kwargs,
     )

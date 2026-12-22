@@ -8,15 +8,16 @@ from __future__ import annotations
 
 import asyncio
 
-from .adapter import MeetingAdapter, PcmSource, SpeechHandle
+from .adapter import MeetingAdapter, PcmSource, SilencedSpeech, SpeechHandle
 from .logs import log
 from .settings import Settings
 from .types import Caption, JoinMode, Status
 
 
 class CallSession:
-    def __init__(self, adapter: MeetingAdapter, settings: Settings, on_caption=None):
+    def __init__(self, adapter: MeetingAdapter, settings: Settings, on_caption=None, announce: bool = True):
         self.adapter, self.settings = adapter, settings
+        self.announce = announce  # False when the caller posts the first chat line itself (notetaker or stand-in)
         self.on_caption = on_caption
         self.joined = asyncio.Event()
         self.closed = asyncio.Event()
@@ -41,10 +42,8 @@ class CallSession:
         async for ev in statuses:
             if ev.status is Status.JOINED and not self.joined.is_set():
                 self.joined.set()
-                try:
-                    await self.adapter.send_chat(self.settings.owner.announcement)
-                except Exception as e:
-                    log.warning("could not post the announcement: %s", e)
+                if self.announce:
+                    await self.chat(self.settings.owner.announcement)
             elif ev.status is Status.ENDED:
                 await self.close(ev.reason or "meeting ended")
                 return
@@ -95,7 +94,15 @@ class CallSession:
         if not self.joined.is_set():
             raise RuntimeError(f"did not join: {self.end_reason}")
 
+    async def chat(self, text: str) -> None:
+        try:
+            await self.adapter.send_chat(text)
+        except Exception as e:
+            log.warning("could not post to the chat: %s", e)
+
     async def say(self, pcm: PcmSource) -> SpeechHandle:
+        if self.adapter.muted:  # notetaker mode: nothing is ever sent
+            return SilencedSpeech()
         return await self.adapter.speak(pcm)
 
     async def close(self, reason: str = "requested") -> None:

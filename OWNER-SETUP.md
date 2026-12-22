@@ -45,7 +45,7 @@ pip install -e ".[dev]"
 | Setting | What it is | Story |
 | --- | --- | --- |
 | `owner.name` | Your name, as Saras says it ("Saras, *Loknath*'s AI assistant") | 1 |
-| `owner.display_names` | Every name you appear as in meetings, so Saras knows when you're addressed and when you're present | 1 |
+| `owner.display_names` | Every name you appear as in meetings, so Saras knows when you're addressed and when you're present. Story 6 matches them exactly (ignoring case) against the meeting's participants: if you are there, Saras only takes notes. List each form you appear as, e.g. `["Loknath Mishra", "Loknath"]`. Saras's own name never counts | 1, 6 |
 | `owner.email` | Your own email: briefings and notices go here | 1 |
 | `owner.time_zone` | e.g. `Asia/Kolkata` | 1 |
 | `meetings.max_minutes` | Saras leaves after this long (default 90) | 1 |
@@ -72,6 +72,12 @@ pip install -e ".[dev]"
 | `briefing.smtp_host`, `briefing.smtp_port` | Mail server (default `smtp.gmail.com`, port 465). Change only if you know why | 5 |
 | `briefing.retry_minutes` | How long a failed send keeps retrying with backoff (default 30) | 5 |
 | `briefing.keep_days` | Days the local copy of each briefing is kept (default 30) | 5 |
+| `calendar.poll_minutes` | How often Saras reads its calendar (default 5; it also reads it when the daemon starts) | 6 |
+| `calendar.prepare_lead_minutes` | Prepare the update this long before a meeting starts (default 60) | 6 |
+| `calendar.warm_lead_minutes` | Start the speech GPU this long before a meeting starts (default 3) | 6 |
+| `calendar.late_start_minutes` | If the daemon starts while a marked meeting is under way and younger than this, Saras joins at once; older, it is skipped and you get an email (default 10) | 6 |
+| `calendar.horizon_hours` | How far ahead the calendar is read (default 48) | 6 |
+| `calendar.calendar_id` | Which calendar to read; Saras's own (`primary`) unless you know why (default `primary`) | 6 |
 | `eval_capture` (turn real meetings into test scenarios; off by default) | *planned* | 8 |
 
 ### `.env` (secrets)
@@ -89,7 +95,8 @@ pip install -e ".[dev]"
 | `SARAS_TEST_GITHUB_REPO` | `owner/name` of a repo for the live work-context test, only if you want to run it (also needs the token and `GEMINI_API_KEY`) | A repo your token can read | 4 (optional) |
 | `GMAIL_ADDRESS`, `GMAIL_APP_PASSWORD` | Saras's Gmail account, for sending briefings | Section C6 | 5 |
 | `BRIEFING_TO` | Where briefings go (defaults to `owner.email`) | Your address (or set `owner.email`) | 5 |
-| `SARAS_GOOGLE_CLIENT_FILE` | Path to the Google OAuth client file, for Saras's calendar | Section C7 | 6 (*planned*) |
+| `SARAS_GOOGLE_CLIENT_FILE` | Path to the Google OAuth client file (JSON, desktop app), for Saras's calendar | Section C7 | 6 |
+| `SARAS_TEST_CALENDAR_MEET` | The Meet link of a test event Saras's account is invited to, only for the live calendar test (also needs `SARAS_GOOGLE_CLIENT_FILE` and `saras calendar connect`) | A test event you create | 6 (optional) |
 
 Other environment variables you normally don't need: `SARAS_CONFIG` (use a different `saras.toml`), `SARAS_STATE_DIR` (where Saras keeps its local data, including your notes in `notes.db`).
 
@@ -157,7 +164,12 @@ No GPU or Modal account? `--local` (`pip install -e ".[local]"`) runs speech on 
 1. console.cloud.google.com → create a project (free) → enable the **Google Calendar API**.
 2. APIs and services → Credentials → **OAuth client ID** → type **Desktop app** → download the JSON file.
 3. Put its path in `.env` as `SARAS_GOOGLE_CLIENT_FILE`.
-4. Run `saras calendar connect` and sign in as **Saras's** account.
+4. Open the **OAuth consent screen** for the project, choose *External*, and add **Saras's own Google account** as a test user (an app in testing mode only lets listed test users sign in). Without this, Google refuses the sign-in.
+5. Run `saras calendar connect`. A browser opens; sign in as **Saras's** account (not yours) and allow calendar access. Saras keeps only a refresh token, in `~/.saras/google-calendar-token.json` (readable only by you), and never logs it. To disconnect, delete that file and remove Saras at myaccount.google.com/permissions.
+6. Invite **Saras's account** to a meeting that has a Google Meet link. Check with `saras upcoming` after the daemon's first calendar read.
+7. Leave `saras daemon` running (it needs `ATTENDEE_API_KEY`, `GEMINI_API_KEY` and, for briefings and skip notices, the Gmail variables from C6). Your computer must be on at meeting times. Start-on-login and keep-awake come with Story 9.
+
+Day to day: `saras upcoming` (what Saras will attend, or skipped and why), `saras schedule <meet-url> 10:30` (a meeting you cannot invite Saras to; times are in your `owner.time_zone`), `saras skip <code|title|next>`. Meetings on Zoom or Teams are skipped and you get a short email. Of two overlapping meetings Saras attends the one that starts first and emails you about the other.
 
 ---
 
@@ -185,6 +197,7 @@ How builds work: `handoffs/README.md`. Each story's PR is tested and merged auto
 
 ## F. Checking it all works
 
+- After Story 6: `saras upcoming` lists the invited meeting; the day before, leave `saras daemon` running and watch it prepare an hour ahead, warm the GPU three minutes ahead and join on time.
 - After Story 4: `saras note "test"`, `saras repos add owner/name`, `saras prepare`, then read `update.md` and `saras context`.
 - After Story 3: `saras attend <meet-url> --guest` with a short `update.md`; it prints the cost and reply latency when it leaves.
 - After Story 1: `saras test-call <meet-url> --guest` (someone admits Saras).

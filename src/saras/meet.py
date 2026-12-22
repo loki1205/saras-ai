@@ -6,7 +6,7 @@ import asyncio
 import re
 from collections.abc import AsyncIterator
 
-from .adapter import MeetingAdapter, PcmSource, SpeechHandle
+from .adapter import MeetingAdapter, PcmSource, SilencedSpeech, SpeechHandle
 from .attendee_client import AttendeeClient, AttendeeError
 from .audio_server import RealtimeAudioServer
 from .logs import log
@@ -89,6 +89,9 @@ class GoogleMeetAdapter(MeetingAdapter):
         return list(self._participants.values())
 
     async def speak(self, pcm_stream: PcmSource) -> SpeechHandle:
+        if self.muted:  # the hard block: in notetaker mode nothing reaches the call
+            log.info("speech blocked: Saras is only taking notes")
+            return SilencedSpeech()
         return await self.audio.speak(pcm_stream)
 
     async def send_chat(self, text: str) -> None:

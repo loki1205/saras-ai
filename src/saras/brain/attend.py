@@ -11,6 +11,7 @@ from collections import deque
 from pathlib import Path
 
 from ..adapter import MeetingAdapter
+from ..auto.presence import PresenceWatcher
 from ..logs import log
 from ..session import CallSession
 from ..settings import Settings
@@ -37,23 +38,27 @@ def read_text(path: Path | str | None) -> str:
 class Attend:
     def __init__(self, adapter: MeetingAdapter, speech: SpeechService, llm: LLM, settings: Settings,
                  update: str = "", notes: str = "", context: str = "", segmenter: VadSegmenter | None = None,
-                 meetings_dir: Path | None = None, caption_wait: float = 0.3, **engine_options):
+                 meetings_dir: Path | None = None, caption_wait: float = 0.3, presence_settle_s: float = 0.0,
+                 presence_interval_s: float = 0.25, title: str = "", **engine_options):
         self.adapter, self.speech, self.settings = adapter, speech, settings
         self.segmenter = segmenter or VadSegmenter()
         self.caption_wait = caption_wait
         self.meetings_dir = meetings_dir or settings.state_dir / "meetings"
-        self.record = MeetingRecord(owner=settings.owner.name)
+        self.record = MeetingRecord(owner=settings.owner.name, title=title)
+        self.presence_settle_s = presence_settle_s
+        self.watcher = PresenceWatcher(adapter, settings.owner, self._on_presence, presence_interval_s)
         self.cost = CostTracker(settings.meeting_cost_cap_usd, settings.gemini_input_usd_per_mtok,
                                 settings.gemini_output_usd_per_mtok)
         self.llm = MeteredLLM(llm, self.cost)
         self.clock_s = 0.0
         self._captions: deque[Caption] = deque()
-        self.session = CallSession(adapter, settings, on_caption=self._on_caption)
+        self.session = CallSession(adapter, settings, on_caption=self._on_caption, announce=False)
         self.attendant = Attendant(
             Brain(self.llm, settings.owner, update, notes, context=context), CommitmentChecker(self.llm), self.record, settings.owner,
             self._say, self.cost, ChimeGuard(settings.max_chime_ins),
             self_names={settings.owner.bot_display_name}, update=update, clock=lambda: self.clock_s, **engine_options)
         self.record_path: Path | None = None
+        self._introduce_task: asyncio.Task | None = None
 
     def _on_caption(self, cap: Caption) -> None:
         self._captions.append(cap)
@@ -78,13 +83,17 @@ class Attend:
         workers: list[asyncio.Task] = []
         reason = "did not start"
         try:
+            # Until Saras has seen who is in the meeting it stays silent: the owner may already be there.
+            self.adapter.muted = True
+            await self.attendant.set_notetaker(True)
             await self.session.start(url, mode)
-            workers = [asyncio.create_task(self._listen(frames)), asyncio.create_task(self._introduce())]
+            workers = [asyncio.create_task(self._listen(frames)), asyncio.create_task(self._open())]
             reason = await self.session.wait_closed()
         finally:
-            for w in workers:
-                w.cancel()
-            await asyncio.gather(*workers, return_exceptions=True)
+            for w in [*workers, self._introduce_task]:
+                if w:
+                    w.cancel()
+            await asyncio.gather(*workers, *([self._introduce_task] if self._introduce_task else []), return_exceptions=True)
             await self.attendant.shutdown()
             if not self.session.closed.is_set():
                 await self.session.close("attend stopped")
@@ -98,9 +107,40 @@ class Attend:
             await self.llm.close()
         return self.record
 
-    async def _introduce(self) -> None:
+    async def _open(self) -> None:
+        """Once joined: see whether the owner is here, say hello in the chat, then watch for them coming and going."""
         await self.session.joined.wait()
-        await self.attendant.introduce()
+        await asyncio.sleep(self.presence_settle_s)  # let the participant list fill in
+        self.watcher.present = self.watcher.check()
+        owner = self.settings.owner.name
+        if self.watcher.present:
+            await self._set_notetaker(True, f"{owner} is here, so Saras is just taking notes.")
+        else:  # nobody to stand in front of: now Saras may speak
+            self.adapter.muted = False
+            await self.attendant.set_notetaker(False)
+            await self.session.chat(self.settings.owner.announcement)
+        watching = asyncio.create_task(self.watcher.run())
+        try:
+            await self.attendant.introduce()  # does nothing in notetaker mode
+            await watching
+        finally:
+            watching.cancel()
+
+    async def _on_presence(self, present: bool) -> None:
+        owner = self.settings.owner.name
+        if present:
+            await self._set_notetaker(True, f"{owner} is here, so Saras is just taking notes.")
+        else:
+            await self._set_notetaker(False, f"{owner} has left, so Saras is standing in again.")
+            self._introduce_task = asyncio.create_task(self.attendant.introduce())
+
+    async def _set_notetaker(self, on: bool, chat_line: str) -> None:
+        """The owner is here (notetaker: never speaks) or has gone (stand-in again). The adapter is muted before anything else."""
+        self.adapter.muted = on
+        await self.attendant.set_notetaker(on)
+        self.record.presence.append({"at": round(self.clock_s, 1), "owner_present": on})
+        log.info("owner %s: Saras is %s", "present" if on else "absent", "a silent notetaker" if on else "standing in")
+        await self.session.chat(chat_line)
 
     async def _timed(self, frames):
         async for f in frames:

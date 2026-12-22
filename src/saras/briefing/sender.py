@@ -10,7 +10,7 @@ from collections.abc import Awaitable, Callable
 from email.message import EmailMessage
 
 from ..logs import log, redact
-from ..settings import Settings
+from ..settings import ConfigError, Settings
 from .outbox import Saved, update_status
 
 BACKOFF_S = (10, 30, 60, 120, 300, 600, 600)  # then 600 again; stops once retry_minutes have passed
@@ -32,9 +32,22 @@ def make_message(settings: Settings, saved: Saved) -> EmailMessage:
     return m
 
 
+def make_notice(settings: Settings, subject: str, body: str) -> EmailMessage:
+    """A short plain-text note to the owner (a skipped meeting, a failed join)."""
+    m = EmailMessage()
+    m["Subject"] = subject
+    m["From"] = f"Saras ({settings.owner.name}'s AI assistant) <{settings.gmail_address}>"
+    m["To"] = settings.briefing_recipient
+    m.set_content(body)
+    return m
+
+
 def send_once(settings: Settings, saved: Saved) -> None:
     """One blocking attempt. Errors are scrubbed of the password before they leave."""
-    msg = make_message(settings, saved)
+    deliver_message(settings, make_message(settings, saved))
+
+
+def deliver_message(settings: Settings, msg: EmailMessage) -> None:
     try:
         if settings.smtp_port == 465:
             smtp = smtplib.SMTP_SSL(settings.smtp_host, settings.smtp_port, timeout=30, context=ssl.create_default_context())
@@ -76,3 +89,14 @@ async def send_with_retries(settings: Settings, saved: Saved, sleep: Sleep = asy
         update_status(saved, sent_at=time.time(), attempts=saved.status.get("attempts", 0) + 1, last_error="")
         log.info("briefing sent to %s", settings.briefing_recipient)
         return True
+
+
+async def send_notice(settings: Settings, subject: str, body: str, attempt: Callable[[Settings, EmailMessage], None] = deliver_message) -> bool:
+    """One try at emailing a short notice. False (never an exception) when it could not be sent, so the caller can try again later."""
+    try:
+        settings.require_mail()
+        await asyncio.to_thread(attempt, settings, make_notice(settings, subject, body))
+    except (ConfigError, SendError) as e:
+        log.warning("could not send the notice %r: %s", subject, e)
+        return False
+    return True

@@ -75,3 +75,14 @@ def test_transcript_file_marks_saras_and_keeps_language(settings):
     lines = [ln for ln in t.splitlines() if ln.startswith("[")]
     assert lines == sorted(lines, key=lambda ln: ln[1:6])  # in time order
     assert "[00:20] Carol: Ada should review" in t
+
+
+async def test_briefing_says_when_the_owner_was_present(settings):
+    from saras.brain.llm import ScriptedLLM
+    from saras.briefing.builder import build_briefing
+    from tests.briefing_fixtures import sample_record
+
+    rec = sample_record()
+    rec.presence = [{"at": 3.0, "owner_present": True}]
+    b = await build_briefing(rec, ScriptedLLM([{"summary": ["x"]}]), settings)
+    assert any("only took notes" in n for n in b.notes)

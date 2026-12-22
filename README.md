@@ -18,7 +18,7 @@ An AI stand-in for meetings you can't attend. Saras joins the call as your assis
 
 ## What it doesn't do (v1)
 
-Join calls you attend, phone calls, video or an avatar, live suggestions to you, or anything outside your work.
+Phone calls, video or an avatar, live suggestions to you, or anything outside your work.
 
 ## Stack
 
@@ -68,6 +68,20 @@ saras prepare [--for 10:00]      # writes update.md (Yesterday / Today / Blocker
 ```
 
 See `docs/work-context.md`.
+
+## Calendar and auto-join (Story 6)
+
+Invite Saras's Google account to a Google Meet meeting and leave `saras daemon` running. Saras accepts the invite, prepares the update an hour ahead, warms the GPU three minutes ahead, joins on time, takes part, leaves and emails the briefing. If you join the meeting yourself, Saras becomes a silent notetaker.
+
+```bash
+saras calendar connect          # once: sign in as Saras's Google account (see OWNER-SETUP.md, C7)
+saras daemon                    # keep it running; jobs survive a restart
+saras upcoming                  # what Saras will attend, and what it skipped and why
+saras schedule <meet-url> 10:30 # a meeting you cannot invite Saras to
+saras skip <code|title|next>    # do not attend one meeting
+```
+
+See `docs/auto-join.md`.
 
 ## Email briefing (Story 5)
 

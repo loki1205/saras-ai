@@ -43,6 +43,7 @@ class MeetingRecord:
     interruptions: int = 0
     cost: dict = field(default_factory=dict)
     cost_cap_reached: bool = False
+    presence: list[dict] = field(default_factory=list)  # {"at": recording seconds, "owner_present": bool}: when the owner came or left
 
     def add_utterance(self, u: Utterance) -> None:
         self.transcript.append(u)

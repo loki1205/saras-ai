@@ -25,7 +25,23 @@ class SpeechHandle(ABC):
     def stopped(self) -> bool: ...
 
 
+class SilencedSpeech(SpeechHandle):
+    """What speak() returns while the adapter is muted: nothing is sent, and the handle is already finished."""
+
+    def stop(self) -> None:
+        pass
+
+    async def wait(self) -> None:
+        return None
+
+    @property
+    def stopped(self) -> bool:
+        return True
+
+
 class MeetingAdapter(ABC):
+    muted: bool = False  # notetaker mode: speak() must send no audio at all
+
     @abstractmethod
     async def join(self, url: str, mode: JoinMode = JoinMode.SIGNED_IN) -> None: ...
 
