@@ -137,6 +137,7 @@ def build_parser() -> argparse.ArgumentParser:
     sv = sub.add_parser("service", help="start Saras when you log in")
     sv.add_argument("service_command", choices=["install", "uninstall", "status"])
     sub.add_parser("update", help="pull the latest code, reinstall and migrate; your settings and notes are kept")
+    sub.add_parser("migrate", help="bring your local data up to date (`saras update` runs it)")
     bk = sub.add_parser("backup", help="save your notes, settings and voice-sample record to one file (no secrets)")
     bk.add_argument("file", nargs="?", type=Path, help="where to write it (default: saras-backup-<date>.zip)")
     rs = sub.add_parser("restore", help="put a backup back")
@@ -485,7 +486,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "attendee":
         return _compose("up", "-d") if args.action == "up" else _compose("down")
     try:
-        if args.command in ("doctor", "init", "service", "update", "backup", "restore"):
+        if args.command in ("doctor", "init", "service", "update", "migrate", "backup", "restore"):
             from .local.cli import run_local_command
 
             return run_local_command(args)

@@ -66,10 +66,15 @@ def run_local_command(args) -> int | None:
                 st = mgr.status()
                 print(f"Start on login: {'installed' if st.installed else 'not installed'}; {st.detail}")
             return 0
+        if c == "migrate":
+            from .maintenance import run_migrate
+
+            print("Migrated: " + ", ".join(run_migrate(load_settings(args.config))))
+            return 0
         if c == "update":
             from .maintenance import run_update
 
-            return run_update(project_dir(), make_probes())
+            return run_update(project_dir(), make_probes(), config_path(args))
         if c in ("backup", "restore"):
             from .maintenance import run_backup, run_restore
 
