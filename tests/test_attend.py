@@ -71,7 +71,7 @@ def test_read_text(tmp_path):
 def test_attend_command_parses():
     from saras.cli import build_parser
     args = build_parser().parse_args(["attend", "https://meet.google.com/a-b-c", "--guest", "--update", "u.md"])
-    assert args.command == "attend" and args.guest and str(args.update) == "u.md" and str(args.notes) == "notes.md"
+    assert args.command == "attend" and args.guest and str(args.update) == "u.md"
 
 
 def test_attend_needs_the_gemini_key(tmp_path, monkeypatch, capsys):

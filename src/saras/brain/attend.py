@@ -28,7 +28,7 @@ from .record import MeetingRecord
 
 
 def read_text(path: Path | str | None) -> str:
-    """update.md / notes.md; a missing file is just empty."""
+    """A plain text file; a missing file is just empty."""
     if path and Path(path).is_file():
         return Path(path).read_text()
     return ""
@@ -36,7 +36,7 @@ def read_text(path: Path | str | None) -> str:
 
 class Attend:
     def __init__(self, adapter: MeetingAdapter, speech: SpeechService, llm: LLM, settings: Settings,
-                 update: str = "", notes: str = "", segmenter: VadSegmenter | None = None,
+                 update: str = "", notes: str = "", context: str = "", segmenter: VadSegmenter | None = None,
                  meetings_dir: Path | None = None, caption_wait: float = 0.3, **engine_options):
         self.adapter, self.speech, self.settings = adapter, speech, settings
         self.segmenter = segmenter or VadSegmenter()
@@ -50,7 +50,7 @@ class Attend:
         self._captions: deque[Caption] = deque()
         self.session = CallSession(adapter, settings, on_caption=self._on_caption)
         self.attendant = Attendant(
-            Brain(self.llm, settings.owner, update, notes), CommitmentChecker(self.llm), self.record, settings.owner,
+            Brain(self.llm, settings.owner, update, notes, context=context), CommitmentChecker(self.llm), self.record, settings.owner,
             self._say, self.cost, ChimeGuard(settings.max_chime_ins),
             self_names={settings.owner.bot_display_name}, update=update, clock=lambda: self.clock_s, **engine_options)
         self.record_path: Path | None = None
