@@ -2,6 +2,10 @@
 
 Each Saras story is planned in conversation, written up as a handoff in this folder, and built automatically by Claude Code in GitHub Actions.
 
+## Owner, not Loknath
+
+The handoffs say "Loknath" because he is the first user. **Nothing about him is hard-coded.** Wherever a handoff says Loknath, the code uses the owner from config: name, display names in meetings, email, time zone, repos. Anyone who clones the repo and runs `saras init` becomes the owner of their own Saras.
+
 ## The flow
 
 1. **Plan.** A story is discussed and its handoff is added here as `story-NN-<name>.md`.

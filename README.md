@@ -3,6 +3,7 @@
 An AI stand-in for meetings you can't attend. Saras joins the call as your assistant, follows every speaker, speaks in your cloned voice when the meeting turns to you, and emails you a briefing afterwards.
 
 - PRD: https://claude.ai/artifact/GXpvvB2smRvCVKRe5cE6oA
+- Saras is a **local app**: it runs on your own computer. Anyone can use it by cloning this repo and running the setup with their own accounts (see Story 9).
 - Stories are planned one at a time and built from handoffs: see `handoffs/README.md`.
 
 ## What it does (v1)
@@ -22,8 +23,8 @@ Join calls you attend, phone calls, video or an avatar, live suggestions to you,
 
 | Part | Choice | Runs on |
 | --- | --- | --- |
-| Joining calls | Attendee, self-hosted | Laptop, then a small VM |
-| Pipeline | Pipecat (Python) | Same |
+| Joining calls | Attendee, self-hosted in Docker | Your own computer |
+| Pipeline | Pipecat (Python) | Your own computer |
 | Speech-to-text | Whisper | Modal T4 GPU (free credits) |
 | Your voice | Chatterbox Turbo, cloned | Modal T4 GPU (free credits) |
 | Dev voice | Kokoro | Laptop CPU |
@@ -42,4 +43,4 @@ Join calls you attend, phone calls, video or an avatar, live suggestions to you,
 | 6 | Calendar and auto-join | 2. Daily use | 15 |
 | 7 | Review page and voice setup | 2. Daily use | 15 |
 | 8 | Evals | 2. Daily use | 15 |
-| 9 | Deployment | 2. Daily use | 10 |
+| 9 | Local install and setup | 2. Daily use | 10 |

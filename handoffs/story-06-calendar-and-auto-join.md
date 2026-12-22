@@ -30,7 +30,7 @@ Budget: about 15 hours. Free.
 | Changes | Cancelled or moved events are followed: jobs are rescheduled or dropped at the next poll. `saras skip <meeting>` cancels Saras for one meeting |
 | **Loknath is present** | Saras becomes a **silent notetaker**: it never speaks (no update, answers or chime-ins), posts one chat line ("Loknath is here, so Saras is just taking notes"), keeps transcribing, and still emails the briefing. Detected from Story 1's participant list by Loknath's configured display names (e.g. "Loknath Mishra"), never matching Saras itself |
 | Presence changes | If Loknath **joins mid-meeting**, Saras switches to notetaker at once (stopping any speech). If he **leaves** before the end, Saras switches back to stand-in mode and posts a chat line saying so |
-| Running | `saras daemon`: a long-running process with jobs stored in SQLite, so a restart resumes the schedule. Laptop must be on and awake until Story 9 moves it to a server |
+| Running | `saras daemon`: a long-running process with jobs stored in SQLite, so a restart resumes the schedule. Runs on the owner's computer, which must be on at meeting times; Story 9 adds start-on-login and keeping the computer awake for meetings |
 | Time zone | All times in Loknath's configured time zone (default Asia/Kolkata); calendar times converted properly |
 
 ## 3. Features
@@ -71,7 +71,7 @@ Budget: about 15 hours. Free.
 
 - Reading Loknath's own calendar
 - Zoom and Teams
-- Running on a server: Story 9
+- Start-on-login and keep-awake: Story 9
 - The review page: Story 7
 
 ## 7. Owner setup needed

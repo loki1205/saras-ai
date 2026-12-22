@@ -84,7 +84,7 @@ Budget: about 25 hours. Zero cost.
 - Deciding when to speak, answering, interruptions as behaviour: Story 3
 - Zoom and Teams adapters
 - Calendar and automatic joining: Story 6
-- Deployment to a server: Story 9
+- Install and setup for any user: Story 9
 
 ## 7. Owner setup needed
 

@@ -10,7 +10,7 @@ This handoff lives in `handoffs/`. It is built automatically when its GitHub iss
 
 **Goal:** Loknath controls Saras without the terminal: he sees and edits what Saras will say, manages notes and his voice, and, **during a meeting, can tell Saras to pause, stop taking notes or leave.**
 
-**The test that proves it:** from the page on his laptop (and on his phone once Story 9 puts it on a server), Loknath edits tomorrow's update, adds a blocker, records his voice and hears it back, then, in a live meeting, pauses Saras, resumes it, stops its notes and makes it leave.
+**The test that proves it:** from the page on his computer, Loknath edits tomorrow's update, adds a blocker, records his voice and hears it back, then, in a live meeting, pauses Saras, resumes it, stops its notes and makes it leave.
 
 Budget: about 15 hours. Free.
 
@@ -19,7 +19,7 @@ Budget: about 15 hours. Free.
 | Topic | Decision |
 | --- | --- |
 | Stack | **FastAPI** server inside `saras daemon` plus a small **React** app, served from the same port. Works on a phone-sized screen |
-| Access | Until Story 9: **localhost only**. Story 9 adds the server and a login only Loknath can use. The API never listens beyond localhost in this story |
+| Access | **Localhost only.** Saras is a local app; the page opens on the owner's own computer. (Phone access is an optional extra documented in Story 9, through a private network such as Tailscale, never the open internet) |
 | Update before meetings | **Automatic.** Saras speaks the prepared update unless Loknath edits or cancels it. An hour before each meeting (when Story 4 prepares it) Loknath gets a short **"update ready" email** with the text and a link to the page |
 | Live controls | Three controls while Saras is in a meeting: **Pause**, **Stop notes**, **Leave**. Defined in the next three rows |
 | Pause | Saras **stops speaking and stops recording** but stays in the call. **Resume** restarts both. The gap is marked in the transcript and briefing ("paused 10:05 to 10:12"). Saras posts no chat line for pause |
@@ -72,7 +72,7 @@ Also:
 
 ## 6. Not in this story
 
-- Reaching the page from outside the laptop, and the login: Story 9
+- Phone access through a private network: documented in Story 9
 - Push notifications or a mobile app
 - Editing past transcripts
 
