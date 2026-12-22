@@ -4,3 +4,9 @@ __pycache__/
 .env
 *.wav
 .pytest_cache/
+saras.toml
+.saras/
+recordings/
+*.egg-info/
+.env.*
+!.env.example

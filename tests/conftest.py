@@ -1,0 +1,61 @@
+import dataclasses
+
+import pytest
+
+from tests.fake_attendee import API_KEY, FakeAttendee
+from saras.attendee_client import AttendeeClient
+from saras.audio_server import RealtimeAudioServer
+from saras.meet import GoogleMeetAdapter
+from saras.settings import Owner, Settings
+
+MEET = "https://meet.google.com/abc-defg-hij"
+
+
+@pytest.fixture
+def owner():
+    return Owner(name="Ada Example", email="ada@example.com", time_zone="Europe/Oslo", display_names=("Ada", "Ada E"))
+
+
+@pytest.fixture
+def settings(owner, tmp_path):
+    return Settings(
+        owner=owner,
+        attendee_api_key=API_KEY,
+        realtime_host="127.0.0.1",
+        realtime_port=0,
+        realtime_public_url="ws://127.0.0.1:0",
+        poll_interval_seconds=0.02,
+        alone_grace_seconds=0.2,
+        join_timeout_seconds=5,
+        state_dir=tmp_path / "state",
+        recordings_dir=tmp_path / "rec",
+    )
+
+
+@pytest.fixture
+async def fake():
+    f = FakeAttendee()
+    await f.start()
+    yield f
+    await f.stop()
+
+
+@pytest.fixture
+async def make_adapter(settings, fake):
+    """Build an adapter wired to the fake; its audio server is started so the public URL is right."""
+    made = []
+
+    async def make(**overrides):
+        s = dataclasses.replace(settings, attendee_base_url=fake.url, **overrides)
+        audio = RealtimeAudioServer("127.0.0.1", 0)
+        port = await audio.start()
+        s = dataclasses.replace(s, realtime_public_url=f"ws://127.0.0.1:{port}")
+        client = AttendeeClient(fake.url, API_KEY)
+        a = GoogleMeetAdapter(s, client, audio)
+        made.append(a)
+        return a
+
+    yield make
+    for a in made:
+        await a.leave()
+        await a.client.close()
