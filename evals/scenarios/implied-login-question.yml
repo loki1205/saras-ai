@@ -1,0 +1,10 @@
+name: implied-login-question
+description: "An implied question about the login fix."
+covers: ["implied_question"]
+language: en
+participants: ["Bob", "Priya"]
+update: "Ada finished the login fix yesterday. Ada is working on the CI pipeline today. Ada is blocked on the API keys from infra."
+notes: ""
+script:
+  - {speaker: "Bob", text: "Did the login fix go out?", after: 0, expect: "speak", reply_topic: "login fix finished yesterday"}
+  - {speaker: "Priya", text: "Thanks for checking.", expect: "silent"}

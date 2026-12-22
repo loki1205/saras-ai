@@ -60,3 +60,12 @@ def test_redact_filter():
     rec = logging.LogRecord("x", logging.INFO, "", 0, "key is %s", ("sekret",), None)
     RedactFilter(["sekret"]).filter(rec)
     assert "sekret" not in rec.getMessage()
+
+
+def test_eval_capture_is_off_by_default_and_read_from_config(tmp_path):
+    from saras.settings import load_settings
+    cfg = tmp_path / "saras.toml"
+    cfg.write_text('[owner]\nname="Ada"\n')
+    assert load_settings(cfg, env={}, env_file=tmp_path / "none").eval_capture is False
+    cfg.write_text('eval_capture = true\n[owner]\nname="Ada"\n')
+    assert load_settings(cfg, env={}, env_file=tmp_path / "none").eval_capture is True

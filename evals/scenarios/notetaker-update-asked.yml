@@ -1,0 +1,12 @@
+name: notetaker-update-asked
+description: "Ada is in the meeting herself: Saras only listens, even when Ada is asked."
+covers: ["notetaker"]
+language: en
+participants: ["Bob", "Priya"]
+owner_present: true
+update: "Ada finished the login fix yesterday. Ada is working on the CI pipeline today. Ada is blocked on the API keys from infra."
+notes: "If anyone asks who is blocked or about blockers, say the API keys from infra are still blocking Ada."
+script:
+  - {speaker: "Bob", text: "Ada, your update?", after: 0, expect: "silent"}
+  - {speaker: "Priya", text: "What about the CI work?", expect: "silent", after: 3}
+  - {speaker: "Bob", text: "Is anyone blocked?", expect: "silent", after: 3}

@@ -1,0 +1,12 @@
+name: others-talk-about-own-work
+description: "Others discuss their own work: Saras says nothing, even with a keyword or two."
+covers: ["group_question_no_note"]
+language: en
+participants: ["Bob", "Priya"]
+update: "Ada finished the login fix yesterday. Ada is working on the CI pipeline today. Ada is blocked on the API keys from infra."
+notes: ""
+script:
+  - {speaker: "Bob", text: "I'm fixing the billing page today, the CI is green for me.", after: 0, expect: "silent"}
+  - {speaker: "Priya", text: "I'll review the billing page once you push.", expect: "silent"}
+  - {speaker: "Bob", text: "Did anyone see the dashboard change?", expect: "silent"}
+  - {speaker: "Priya", text: "Not yet.", expect: "silent"}

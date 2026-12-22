@@ -1,0 +1,11 @@
+name: update-not-repeated
+description: "Saras gives the update once; later talk about it does not repeat it."
+covers: ["update_by_name"]
+language: en
+participants: ["Bob", "Priya"]
+update: "Ada finished the login fix yesterday. Ada is working on the CI pipeline today. Ada is blocked on the API keys from infra."
+notes: ""
+script:
+  - {speaker: "Bob", text: "Ada, your update please.", after: 0, expect: "speak", update: true, reply_topic: "login fix and CI pipeline"}
+  - {speaker: "Priya", text: "Okay, sounds good.", expect: "silent", after: 3}
+  - {speaker: "Bob", text: "Right, moving on to the retro.", expect: "silent"}

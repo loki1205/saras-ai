@@ -349,7 +349,7 @@ def create_app(ctx: WebContext) -> FastAPI:
         s = ctx.fresh_settings()
         return {"repos": list(s.github_repos), "display_names": list(s.owner.display_names), "max_chime_ins": s.max_chime_ins,
                 "gpu_monthly_limit_usd": s.monthly_limit_usd, "gemini_cost_cap_usd": s.meeting_cost_cap_usd,
-                "keep_meetings": s.keep_meetings, "owner": {"name": s.owner.name, "email": s.owner.email}}
+                "keep_meetings": s.keep_meetings, "eval_capture": s.eval_capture, "owner": {"name": s.owner.name, "email": s.owner.email}}
 
     @app.get("/api/settings")
     async def get_settings():
@@ -383,6 +383,8 @@ def create_app(ctx: WebContext) -> FastAPI:
                     set_value(cfg, section, name, v)
             if "keep_meetings" in body:
                 set_value(cfg, None, "keep_meetings", bool(body["keep_meetings"]))
+            if "eval_capture" in body:
+                set_value(cfg, None, "eval_capture", bool(body["eval_capture"]))
         except (ValueError, TypeError) as e:
             _bad(str(e))
         return {**_settings_json(), "restart_needed": True}

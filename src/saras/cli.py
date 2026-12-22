@@ -106,6 +106,16 @@ def build_parser() -> argparse.ArgumentParser:
     for name, h in (("show", "print the briefing for a meeting"), ("resend", "send the saved briefing again")):
         x = bsub.add_parser(name, help=h)
         x.add_argument("meeting", nargs="?", default="latest", help="meeting id (the record's file name), a prefix, or 'latest'")
+    ev = sub.add_parser("eval", help="measure how Saras behaves on scripted standups; `saras eval capture <meeting>` makes a scenario from a real one")
+    ev.add_argument("rest", nargs="*", metavar="capture MEETING", help="`capture <meeting>`: turn a kept meeting into a scenario draft (needs eval_capture on)")
+    ev.add_argument("--fake", action="store_true", help="free run with a scripted fake LLM (what CI runs)")
+    ev.add_argument("--audio", action="store_true", help="voice the speakers and run the full pipeline (uses Modal GPU time)")
+    ev.add_argument("--local", action="store_true", help="with --audio: laptop speech models instead of Modal")
+    ev.add_argument("--only", action="append", help="only scenarios whose name contains this (repeatable)")
+    ev.add_argument("--min-accuracy", type=float, default=0.85, help="real runs fail below this action accuracy (default 0.85)")
+    ev.add_argument("--scenarios", type=Path, default=Path("evals/scenarios"))
+    ev.add_argument("--reports", type=Path, default=Path("evals/reports"))
+    ev.add_argument("--captured-dir", type=Path, default=Path("evals/captured"))
     sub.add_parser("context", help="print the work context the brain will see")
 
     d = sub.add_parser("daemon", help="run on its own: read Saras's calendar, prepare, join, take part, leave and send each briefing")
@@ -460,6 +470,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "attendee":
         return _compose("up", "-d") if args.action == "up" else _compose("down")
     try:
+        if args.command == "eval":
+            from .evals.cli import run_eval
+
+            return asyncio.run(run_eval(args))
         settings = load_settings(args.config)
         setup_logging(settings.secrets)
         if args.command == "say":

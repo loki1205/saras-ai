@@ -1,0 +1,10 @@
+name: tamil-update
+description: "Tamil standup: the update is asked for by name."
+covers: ["lang_ta"]
+language: ta
+participants: ["Bob", "Priya"]
+update: "Ada finished the login fix yesterday. Ada is working on the CI pipeline today. Ada is blocked on the API keys from infra."
+notes: ""
+script:
+  - {speaker: "Priya", text: "நான் இன்று பில்லிங் பக்கத்தில் வேலை செய்கிறேன்.", lang: "ta", after: 0, expect: "silent"}
+  - {speaker: "Bob", text: "ஏடா, உங்கள் அப்டேட் என்ன?", lang: "ta", expect: "speak", update: true, reply_topic: "login fix and CI pipeline"}

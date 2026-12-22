@@ -1,0 +1,10 @@
+name: interrupted-update
+description: "Saras starts the update; Bob talks over her and she stops."
+covers: ["interruption"]
+language: en
+participants: ["Bob", "Priya"]
+update: "Ada finished the login fix yesterday. Ada is working on the CI pipeline today. Ada is blocked on the API keys from infra."
+notes: ""
+script:
+  - {speaker: "Bob", text: "Ada, give us your update.", after: 0, expect: "speak", update: true, reply_topic: "login fix and CI pipeline"}
+  - {speaker: "Bob", text: "Sorry to cut in, one thing first: the standup is moving to ten tomorrow.", interrupts: true, after: 0.2, expect: "silent"}

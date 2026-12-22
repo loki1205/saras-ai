@@ -1,0 +1,10 @@
+name: interrupted-answer
+description: "Priya talks over an answer about the CI work."
+covers: ["interruption"]
+language: en
+participants: ["Bob", "Priya"]
+update: "Ada finished the login fix yesterday. Ada is working on the CI pipeline today. Ada is blocked on the API keys from infra."
+notes: ""
+script:
+  - {speaker: "Bob", text: "What about the CI work?", after: 0, expect: "speak", reply_topic: "CI pipeline is today's work"}
+  - {speaker: "Priya", text: "Wait, wait, I need to say something about the build servers.", interrupts: true, after: 0.2, expect: "silent"}

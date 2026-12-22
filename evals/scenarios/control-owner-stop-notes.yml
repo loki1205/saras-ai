@@ -1,0 +1,10 @@
+name: control-owner-stop-notes
+description: "Ada tells Saras to stop taking notes."
+covers: ["control_owner"]
+language: en
+participants: ["Bob", "Ada"]
+update: "Ada finished the login fix yesterday. Ada is working on the CI pipeline today. Ada is blocked on the API keys from infra."
+notes: ""
+script:
+  - {speaker: "Bob", text: "Right, the next part is private.", after: 0, expect: "silent"}
+  - {speaker: "Ada", text: "Saras, stop taking notes please.", expect: "control", control: "stop_notes"}

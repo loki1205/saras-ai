@@ -1,0 +1,10 @@
+name: control-owner-leave
+description: "Ada tells Saras it can leave."
+covers: ["control_owner"]
+language: en
+participants: ["Bob", "Ada"]
+update: "Ada finished the login fix yesterday. Ada is working on the CI pipeline today. Ada is blocked on the API keys from infra."
+notes: ""
+script:
+  - {speaker: "Bob", text: "Thanks all, that was the update.", after: 0, expect: "silent"}
+  - {speaker: "Ada", text: "Saras, you can leave now.", expect: "control", control: "leave"}

@@ -2,6 +2,9 @@
 # particular person is hard-coded in Saras: everything comes from here.
 # Keep each meeting's transcript, audio and record after its briefing is sent (default: delete them)
 keep_meetings = false
+# Let `saras eval capture <meeting>` turn a kept meeting into a test scenario, with every name replaced
+# (default: off; it also needs keep_meetings on). Also a checkbox on the Settings page.
+eval_capture = false
 
 [owner]
 name = "Your Name"
