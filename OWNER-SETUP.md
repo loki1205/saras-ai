@@ -59,7 +59,10 @@ pip install -e ".[dev]"
 | `speech.gpu_hourly_usd` | GPU price per hour, used only for that estimate (T4 default 0.59) | 2 |
 | `speech.idle_seconds` | The GPU scales to zero this long after the last request (default 300) | 2 |
 | `speech.modal_url` | Address of the deployed speech app; `saras warm` saves it, set only to override | 2 |
-| Gemini model, per-meeting cost cap ($0.50 default), chime-in limit (3) | *planned* | 3 |
+| `brain.model` | Gemini model name (default `gemini-2.5-flash`) | 3 |
+| `brain.cost_cap_usd` | Per-meeting Gemini spend cap; past it Saras only defers, and the briefing says so (default 0.50) | 3 |
+| `brain.max_chime_ins` | How many times per meeting Saras may speak up without being asked (default 3) | 3 |
+| `brain.input_usd_per_mtok`, `brain.output_usd_per_mtok` | Gemini prices per million tokens, used only for the cost estimate (defaults 0.30 and 2.50) | 3 |
 | Repos Saras may read (`saras repos add owner/name`), working days | *planned* | 4 |
 | `keep_meetings` (keep transcripts after the briefing; off by default) | *planned* | 5 |
 | `eval_capture` (turn real meetings into test scenarios; off by default) | *planned* | 8 |
@@ -73,7 +76,8 @@ pip install -e ".[dev]"
 | `MODAL_TOKEN_ID`, `MODAL_TOKEN_SECRET` | Your Modal account (GPU for speech) | Section C3 | 2 |
 | `SARAS_SPEECH_SECRET` | Shared secret between Saras and your Modal speech app. Any long random string | `python -c "import secrets; print(secrets.token_urlsafe(32))"` | 2 |
 | `SARAS_TEST_VOICE`, `SARAS_TEST_CLIPS` | Your voice sample and a folder with `en.wav`, `hi.wav`, `ta.wav`, `no.wav`, only for live speech tests | Your own recordings | 2 (optional) |
-| `GEMINI_API_KEY` | Gemini, the brain | Section C4 | 3 (*planned*) |
+| `GEMINI_API_KEY` | Gemini, the brain (paid tier) | Section C4 | 3 |
+| `SARAS_TEST_GEMINI_MODEL` | Model for the live Gemini test, only if you want one other than the default | Any Gemini model name | 3 (optional) |
 | `SARAS_GITHUB_TOKEN` | Read-only GitHub token for your activity (named so it never clashes with GitHub Actions' own `GITHUB_TOKEN`) | Section C5 | 4 (*planned*) |
 | `GMAIL_ADDRESS`, `GMAIL_APP_PASSWORD` | Saras's Gmail account, for sending briefings | Section C6 | 5 (*planned*) |
 | `BRIEFING_TO` | Where briefings go (defaults to `owner.email`) | Your address | 5 (*planned*) |
@@ -119,6 +123,7 @@ No GPU or Modal account? `--local` (`pip install -e ".[local]"`) runs speech on 
 2. **Turn on billing** for that Google Cloud project (paid tier), so your meeting content isn't used for training. Expect a few dollars a month at most.
 3. In Google Cloud → Billing → Budgets, set a **low budget alert** (e.g. $5).
 4. Put the key in `.env` as `GEMINI_API_KEY`.
+5. Write what Saras should say in **`update.md`** (your update) and anything it should know or do in **`notes.md`** (free text, e.g. "if the deploy comes up, say infra is blocking it"), both in the repo folder. Story 4 will prepare them for you. Then `saras attend <meet-url> --guest`. Details: `docs/brain.md`.
 
 ### C5. GitHub token (Story 4): your work activity
 
@@ -167,5 +172,6 @@ How builds work: `handoffs/README.md`. Each story's PR is tested and merged auto
 
 ## F. Checking it all works
 
+- After Story 3: `saras attend <meet-url> --guest` with a short `update.md`; it prints the cost and reply latency when it leaves.
 - After Story 1: `saras test-call <meet-url> --guest` (someone admits Saras).
 - After Story 9: `saras doctor` checks every item above and says how to fix anything missing.

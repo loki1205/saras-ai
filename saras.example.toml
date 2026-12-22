@@ -26,3 +26,10 @@ monthly_limit_usd = 25     # `saras warm` refuses to start once the month's esti
 gpu_hourly_usd = 0.59      # Modal's T4 price, used only for the estimate (L4 is about 0.80)
 idle_seconds = 300         # the GPU scales to zero this long after the last request
 # modal_url = ""           # filled in by `saras warm`; set only to override
+
+[brain]
+model = "gemini-2.5-flash"   # Gemini model, paid tier
+cost_cap_usd = 0.50          # per meeting; past this Saras only defers
+max_chime_ins = 3            # times per meeting Saras may speak up unprompted
+# input_usd_per_mtok = 0.30  # prices per million tokens, used only for the cost estimate
+# output_usd_per_mtok = 2.50
