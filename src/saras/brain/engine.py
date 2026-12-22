@@ -1,0 +1,238 @@
+"""The Attendant: turn-taking, interruptions, chime-ins and the rules around the brain.
+
+It knows nothing about audio or Attendee. The pipeline (attend.py) feeds it finished utterances and
+captions and gives it a `say` function. Times from captions are recording seconds; waits use the
+event loop clock.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import re
+import time
+from collections.abc import Awaitable, Callable
+from typing import Protocol
+
+from ..logs import log
+from ..settings import Owner
+from ..speech.matching import UNKNOWN
+from ..speech.types import Utterance
+from ..types import Caption
+from .brain import Action, Brain, BrainState, Decision
+from .cost import CostTracker
+from .guards import REPLY_MAX_SENTENCES, ChimeGuard, CommitmentChecker, deferral, limit_sentences
+from .record import Deferred, MeetingRecord, Said
+
+CAPTION_SLACK_S = 0.25  # captions trail the audio; ignore ones that only describe the utterance just heard
+
+
+class Handle(Protocol):
+    @property
+    def stopped(self) -> bool: ...
+    def stop(self) -> None: ...
+    async def wait(self) -> None: ...
+
+
+Say = Callable[[str, Callable[[], None]], Awaitable[Handle]]
+
+
+def introduction(owner: Owner) -> str:
+    return (f"Hi, I'm Saras, {owner.name}'s AI assistant. {owner.name} couldn't make it; "
+            "I'll give the update and pass on any questions.")
+
+
+class Attendant:
+    def __init__(self, brain: Brain, checker: CommitmentChecker, record: MeetingRecord, owner: Owner, say: Say,
+                 cost: CostTracker, chime: ChimeGuard, *, self_names: set[str] | None = None, update: str = "",
+                 clock: Callable[[], float] = lambda: 0.0, gap_s: float = 0.5, pause_s: float = 1.0,
+                 pause_timeout_s: float = 8.0, interrupt_s: float = 0.3):
+        self.brain, self.checker, self.record, self.owner, self.say = brain, checker, record, owner, say
+        self.cost, self.chime, self.update, self.clock = cost, chime, update, clock
+        self.self_names = {n.casefold() for n in (self_names or set())} | {"saras"}
+        self.gap_s, self.pause_s, self.pause_timeout_s, self.interrupt_s = gap_s, pause_s, pause_timeout_s, interrupt_s
+        self.update_given = False
+        self.introduced = False
+        self._task: asyncio.Task | None = None
+        self._tasks: set[asyncio.Task] = set()
+        self._lock = asyncio.Lock()
+        self._barge = asyncio.Event()
+        self._gap_u: Utterance | None = None
+        self._last_other = 0.0  # loop time of the last caption from someone else
+        self._speaking = False
+        self._handle: Handle | None = None
+        self._stop_asked = False
+        self._speak_clock = 0.0
+        self._since: dict[str, float] = {}
+        self._names = re.compile(r"\b(?:%s)\b" % "|".join(re.escape(n) for n in owner.display_names or (owner.name,)), re.I)
+
+    def is_self(self, speaker: str) -> bool:
+        return speaker.casefold() in self.self_names
+
+    # ---- input from the pipeline -------------------------------------------------
+
+    def on_caption(self, cap: Caption) -> None:
+        """A caption arrived. Captions carry speaker names, so Saras's own voice never counts."""
+        if self.is_self(cap.speaker):
+            return
+        now = asyncio.get_running_loop().time()
+        self._last_other = now
+        if self._gap_u is not None and cap.end > self._gap_u.end + CAPTION_SLACK_S:
+            self._barge.set()
+        if not self._speaking or cap.end <= self._speak_clock:
+            return
+        overlap = cap.end - max(cap.start, self._speak_clock)
+        first = self._since.setdefault(cap.speaker, now)
+        if overlap >= self.interrupt_s or now - first >= self.interrupt_s:
+            self._interrupt(cap.speaker)
+
+    def _interrupt(self, who: str) -> None:
+        if self._handle is None:
+            if not self._stop_asked:
+                self._stop_asked = True
+                self.record.interruptions += 1
+            return
+        if not self._handle.stopped:
+            log.info("interrupted by %s: stopping", who)
+            self.record.interruptions += 1
+            self._handle.stop()
+
+    def on_utterance(self, u: Utterance, ended_at: float | None = None) -> asyncio.Task | None:
+        """A finished utterance. Saras's own voice (or an unknown speaker while she talks) is only logged."""
+        self.record.add_utterance(u)
+        if self.is_self(u.speaker) or (self._speaking and u.speaker == UNKNOWN):
+            return None
+        if self._task and not self._task.done():
+            self._task.cancel()
+        loop = asyncio.get_running_loop()
+        self._task = self._spawn(self._respond(u, ended_at if ended_at is not None else loop.time()))
+        return self._task
+
+    def _spawn(self, coro) -> asyncio.Task:
+        t = asyncio.create_task(coro)
+        self._tasks.add(t)
+        t.add_done_callback(self._tasks.discard)
+        return t
+
+    async def idle(self) -> None:
+        """Wait until nothing is pending (tests)."""
+        while self._tasks:
+            await asyncio.gather(*list(self._tasks), return_exceptions=True)
+
+    async def shutdown(self) -> None:
+        for t in list(self._tasks):
+            t.cancel()
+        await asyncio.gather(*list(self._tasks), return_exceptions=True)
+
+    # ---- deciding and speaking ----------------------------------------------------
+
+    async def introduce(self) -> None:
+        """Say who Saras is, once, at the first natural pause."""
+        if self.introduced:
+            return
+        self.introduced = True
+        if await self._wait_pause(asyncio.get_running_loop().time(), 3 * self.pause_timeout_s):
+            await self._speak(introduction(self.owner), "introduction")
+
+    async def _respond(self, u: Utterance, ended_at: float) -> None:
+        if self.cost.capped:
+            self.record.cost_cap_reached = True
+            if self._names.search(u.text):
+                await self._defer(u, u.text, "question", ended_at)
+            return
+        self._barge.clear()
+        self._gap_u = u
+        state = BrainState(self.chime.left, self.update_given)
+        decision = asyncio.create_task(self.brain.decide(self.record, state))
+        try:
+            try:
+                await asyncio.wait_for(self._barge.wait(), self.gap_s)
+                log.info("someone started speaking during the %d ms wait: reply cancelled", self.gap_s * 1000)
+                return
+            except TimeoutError:
+                pass
+            d = await decision
+        finally:
+            self._gap_u = None
+            if not decision.done():
+                decision.cancel()
+        await self._act(u, d, ended_at)
+
+    async def _act(self, u: Utterance, d: Decision, ended_at: float) -> None:
+        if d.action is Action.SILENT:
+            return
+        if d.action is Action.DEFER:
+            await self._defer(u, d.logged_item or u.text, "question", ended_at)
+            return
+        reply = limit_sentences(d.reply, REPLY_MAX_SENTENCES)
+        if d.action is Action.CHIME_IN:
+            if (why := self.chime.check(d)) is not None:
+                log.info("chime-in blocked: %s", why)
+                return
+            reply = self.chime.trim(reply)
+        if await self.checker.commits(u.text, reply, self.update):
+            if d.action is Action.CHIME_IN:
+                log.info("chime-in dropped: it would commit the owner to something")
+                return
+            log.info("reply replaced with the deferral: it agreed to something")
+            await self._defer(u, u.text, "commitment_request", ended_at)
+            return
+        if d.action is Action.CHIME_IN:
+            if not await self._wait_pause(ended_at):
+                log.info("chime-in dropped: no natural pause")
+                return
+            self.chime.used_one()
+            log.info("chime-in (%s): %s", d.reason, reply)
+            await self._speak(reply, "chime_in", d.reason, ended_at)
+            return
+        if d.gave_update:
+            self.update_given = True
+        await self._speak(reply, "speak", d.reason, ended_at)
+
+    async def _defer(self, u: Utterance, item: str, kind: str, ended_at: float) -> None:
+        entry = Deferred(item, u.speaker, kind)
+        self.record.deferred.append(entry)
+        if kind == "commitment_request":
+            self.record.requests.append(entry)
+        log.info("deferred (%s) from %s: %s", kind, u.speaker, item)
+        await self._speak(deferral(self.owner), "defer", item, ended_at)
+
+    async def _wait_pause(self, since: float, timeout: float | None = None) -> bool:
+        """True once nobody else has spoken for pause_s (counted from `since` at the earliest)."""
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + (self.pause_timeout_s if timeout is None else timeout)
+        while True:
+            now = loop.time()
+            remaining = max(self._last_other, since) + self.pause_s - now
+            if remaining <= 0:
+                return True
+            if now >= deadline:
+                return False
+            await asyncio.sleep(min(remaining, 0.05))
+
+    async def _speak(self, text: str, kind: str, reason: str = "", ended_at: float | None = None) -> None:
+        async with self._lock:
+            loop = asyncio.get_running_loop()
+            first: list[float] = []
+            self._speak_clock = self.clock()
+            self._since.clear()
+            self._stop_asked = False
+            self._speaking = True
+            said = Said(text, kind, reason, at=self._speak_clock)
+            self.record.said.append(said)
+            handle: Handle | None = None
+            try:
+                handle = self._handle = await self.say(text, lambda: first.append(loop.time()))
+                if self._stop_asked:
+                    handle.stop()
+                await handle.wait()
+            except asyncio.CancelledError:
+                if handle is not None:
+                    handle.stop()
+                said.interrupted = True
+                raise
+            finally:
+                self._speaking = False
+                self._handle = None
+            said.interrupted = handle.stopped
+            if first and ended_at is not None:
+                said.latency_s = round(first[0] - ended_at, 3)

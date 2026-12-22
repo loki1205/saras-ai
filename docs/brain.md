@@ -1,0 +1,20 @@
+# The conversation brain (Story 3)
+
+`saras attend <meet-url> [--guest] [--update update.md] [--notes notes.md] [--local]` joins the meeting and takes part.
+
+**Flow.** Meeting audio -> VAD and transcription (Story 2) -> speaker from the Meet captions -> the brain -> speech (Story 2) -> meeting audio out (Story 1). After every finished utterance the LLM (Gemini Flash behind the `LLM` interface) answers with one action:
+
+| Action | When | Result |
+| --- | --- | --- |
+| `silent` | most of the time | nothing |
+| `speak` | addressed by name, an implied question about the work, or it is the owner's turn | up to 3 sentences, third person |
+| `chime_in` | the notes or update answer a group question, someone waits on the owner's work, or a note says to raise it | 1 to 2 sentences, at a natural pause, at most 3 per meeting |
+| `defer` | outside the owner's work or not answerable | "I'll pass that to <owner>." and the question is logged |
+
+**Rules enforced in code** (whatever the LLM returns): 500 ms wait after an utterance, cancelled if someone else starts speaking; a reply stops within about 200 ms when another participant (not Saras, by caption speaker name) talks over it for 300 ms; sentence limits; chime-in limit, confidence and pause; any reply that agrees to a deadline, task, estimate or decision is replaced with the deferral and logged under `requests`; a per-meeting cost cap (`brain.cost_cap_usd`) after which Saras only defers.
+
+**Files.** `update.md` is the update Saras gives; `notes.md` is free text that can hold wishes ("if the deploy comes up, say infra is blocking it"). Story 4 will prepare both.
+
+**Output.** At the end of every meeting a `MeetingRecord` JSON (transcript with speakers, what Saras said and why, deferred questions, requests, interruptions, cost) is written to `~/.saras/meetings/`. Story 5 builds the briefing from it. Every LLM request logs its tokens and estimated cost.
+
+**Pipeline note.** The pipeline is plain asyncio built on Story 1's adapter and Story 2's VAD and speech service, the same way `echo-call` is. Pipecat itself is not used (see the pull request).

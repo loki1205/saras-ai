@@ -52,6 +52,13 @@ saras echo-call https://meet.google.com/abc-defg-hij [--local]
 saras cool                                       # stop the GPU now; `saras usage` shows the month's spend
 ```
 
+## The brain (Story 3)
+
+```bash
+echo "Finished the login fix. Working on CI today." > update.md   # and optional notes.md
+saras attend https://meet.google.com/abc-defg-hij --guest         # see docs/brain.md
+```
+
 ## Stories
 
 | # | Story | Phase | Hours |

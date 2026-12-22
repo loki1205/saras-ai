@@ -48,6 +48,13 @@ class Settings:
     monthly_limit_usd: float = 25.0
     gpu_idle_seconds: int = 300
     voice_volume: str = "saras-voice"
+    # brain (Story 3)
+    gemini_api_key: str = field(default="", repr=False)
+    gemini_model: str = "gemini-2.5-flash"
+    meeting_cost_cap_usd: float = 0.50  # past this, Saras only defers
+    max_chime_ins: int = 3
+    gemini_input_usd_per_mtok: float = 0.30  # used only for the cost estimate
+    gemini_output_usd_per_mtok: float = 2.50
     realtime_host: str = "0.0.0.0"
     realtime_port: int = 8765
     realtime_public_url: str = "ws://host.docker.internal:8765"
@@ -61,7 +68,12 @@ class Settings:
 
     @property
     def secrets(self) -> list[str]:
-        return [s for s in (self.attendee_api_key, self.speech_secret, self.modal_token_id, self.modal_token_secret) if s]
+        return [s for s in (self.attendee_api_key, self.speech_secret, self.modal_token_id, self.modal_token_secret, self.gemini_api_key) if s]
+
+    def require_gemini_key(self) -> str:
+        if not self.gemini_api_key:
+            raise ConfigError("GEMINI_API_KEY is not set. Put it in .env (see OWNER-SETUP.md, section C4).")
+        return self.gemini_api_key
 
     def require_api_key(self) -> str:
         if not self.attendee_api_key:
@@ -132,6 +144,13 @@ def load_settings(
                             ("voice_volume", "voice_volume", str)]:
         if key in sp:
             kwargs[attr] = cast(sp[key])
+    br = data.get("brain", {})
+    for key, attr, cast in [("model", "gemini_model", str), ("cost_cap_usd", "meeting_cost_cap_usd", float),
+                            ("max_chime_ins", "max_chime_ins", int),
+                            ("input_usd_per_mtok", "gemini_input_usd_per_mtok", float),
+                            ("output_usd_per_mtok", "gemini_output_usd_per_mtok", float)]:
+        if key in br:
+            kwargs[attr] = cast(br[key])
     if merged.get("SARAS_STATE_DIR"):
         kwargs["state_dir"] = Path(merged["SARAS_STATE_DIR"])
     return Settings(
@@ -140,5 +159,6 @@ def load_settings(
         speech_secret=merged.get("SARAS_SPEECH_SECRET", ""),
         modal_token_id=merged.get("MODAL_TOKEN_ID", ""),
         modal_token_secret=merged.get("MODAL_TOKEN_SECRET", ""),
+        gemini_api_key=merged.get("GEMINI_API_KEY", ""),
         **kwargs,
     )
