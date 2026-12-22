@@ -54,6 +54,8 @@ class FakeAttendee:
         self._runner: web.AppRunner | None = None
         self.url = ""
         self.input_audio_ms = 0
+        self.audio_script: list[bytes] | None = None  # 100 ms chunks to play in order, then silence
+        self._script_pos = 0
 
     async def start(self) -> str:
         app = web.Application()
@@ -145,9 +147,14 @@ class FakeAttendee:
                     async with http.ws_connect(url) as ws:
                         reader = asyncio.create_task(self._read_output(ws))
                         while not self.drop_ws.is_set() and bot.state.startswith("joined") and not ws.closed:
+                            chunk = tone
+                            if self.audio_script is not None:
+                                chunk = (self.audio_script[self._script_pos] if self._script_pos < len(self.audio_script)
+                                         else bytes(3200))
+                                self._script_pos += 1
                             await ws.send_str(json.dumps({
                                 "bot_id": bot.id, "trigger": "realtime_audio.mixed",
-                                "data": {"chunk": base64.b64encode(tone).decode(), "sample_rate": 16000, "timestamp_ms": ts},
+                                "data": {"chunk": base64.b64encode(chunk).decode(), "sample_rate": 16000, "timestamp_ms": ts},
                             }))
                             ts += 100
                             self.input_audio_ms += 100

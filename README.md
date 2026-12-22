@@ -44,6 +44,14 @@ pytest                                                     # no network, uses a 
 
 Commands: `saras join <url> [--guest]`, `saras say <wav>`, `saras leave`, `saras test-call <url>`, `saras attendee up|down`.
 
+## Speech (Story 2)
+
+```bash
+saras voice set my-voice.wav && saras warm      # see docs/speech.md for Modal setup
+saras echo-call https://meet.google.com/abc-defg-hij [--local]
+saras cool                                       # stop the GPU now; `saras usage` shows the month's spend
+```
+
 ## Stories
 
 | # | Story | Phase | Hours |
