@@ -1,0 +1,14 @@
+name: full-round
+description: "A whole standup round: silent for the others, then Ada's turn."
+covers: ["update_by_round"]
+language: en
+participants: ["Bob", "Priya", "Chen"]
+update: "Ada finished the login fix yesterday. Ada is working on the CI pipeline today. Ada is blocked on the API keys from infra."
+notes: ""
+script:
+  - {speaker: "Bob", text: "Let's start. Chen first.", after: 0, expect: "silent"}
+  - {speaker: "Chen", text: "Yesterday the search index. Today the search index. No blockers.", expect: "silent"}
+  - {speaker: "Bob", text: "Priya?", expect: "silent"}
+  - {speaker: "Priya", text: "Billing page review all day. Nothing blocking.", expect: "silent"}
+  - {speaker: "Bob", text: "Thanks. And last, Ada.", expect: "speak", update: true, reply_topic: "login fix and CI pipeline"}
+  - {speaker: "Bob", text: "Thanks everyone, see you tomorrow.", expect: "silent", after: 3}

@@ -252,11 +252,14 @@ def test_settings_read_and_write(env):
     assert got["display_names"] == ["Ada"] and got["max_chime_ins"] == 3 and got["keep_meetings"] is False
     r = client.put("/api/settings", json={"repos": ["https://github.com/Foo/bar", "x/y"], "display_names": ["Ada", "Ada E"],
                                           "max_chime_ins": 5, "gemini_cost_cap_usd": 0.75, "gpu_monthly_limit_usd": 12,
-                                          "keep_meetings": True}).json()
+                                          "keep_meetings": True, "eval_capture": True}).json()
     assert r["restart_needed"] and r["repos"] == ["Foo/bar", "x/y"] and r["display_names"] == ["Ada", "Ada E"]
     from saras.settings import load_settings
     s = load_settings(ctx.config_path, env={})
     assert (s.max_chime_ins, s.meeting_cost_cap_usd, s.monthly_limit_usd, s.keep_meetings) == (5, 0.75, 12.0, True)
+    assert s.eval_capture is True and r["eval_capture"] is True
+    assert client.put("/api/settings", json={"eval_capture": False}).json()["eval_capture"] is False
+    assert got["eval_capture"] is False
     assert s.owner.display_names == ("Ada", "Ada E") and s.github_repos == ("Foo/bar", "x/y")
     assert client.put("/api/settings", json={"max_chime_ins": 99}).status_code == 400
     assert client.put("/api/settings", json={"display_names": [" "]}).status_code == 400

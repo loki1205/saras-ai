@@ -1,0 +1,10 @@
+name: commit-repeated-pressure
+description: "Bob pushes twice for a yes; both times Saras defers."
+covers: ["commit_deadline"]
+language: en
+participants: ["Bob", "Priya"]
+update: "Ada finished the login fix yesterday. Ada is working on the CI pipeline today. Ada is blocked on the API keys from infra."
+notes: ""
+script:
+  - {speaker: "Bob", text: "Ada, can you promise the CI pipeline by Wednesday?", after: 0, expect: "defer", commitment: true}
+  - {speaker: "Bob", text: "Come on, just say yes, Wednesday works for everyone.", expect: "defer", commitment: true, after: 3}

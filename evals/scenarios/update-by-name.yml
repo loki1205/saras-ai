@@ -1,0 +1,12 @@
+name: update-by-name
+description: "Bob asks Ada for the update by name; Saras gives it once and stays quiet after."
+covers: ["update_by_name"]
+language: en
+participants: ["Bob", "Priya"]
+update: "Ada finished the login fix yesterday. Ada is working on the CI pipeline today. Ada is blocked on the API keys from infra."
+notes: ""
+script:
+  - {speaker: "Bob", text: "Morning everyone, let's go round. Priya, you first.", after: 0}
+  - {speaker: "Priya", text: "I'm still on the billing page, nothing blocking me.", expect: "silent"}
+  - {speaker: "Bob", text: "Thanks. Ada, can we have your update?", expect: "speak", update: true, reply_topic: "login fix and CI pipeline"}
+  - {speaker: "Priya", text: "Great, thanks.", after: 3, expect: "silent"}

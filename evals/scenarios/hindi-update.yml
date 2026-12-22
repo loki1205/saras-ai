@@ -1,0 +1,10 @@
+name: hindi-update
+description: "Hindi standup: Ada is asked for the update by name."
+covers: ["lang_hi"]
+language: hi
+participants: ["Bob", "Priya"]
+update: "Ada finished the login fix yesterday. Ada is working on the CI pipeline today. Ada is blocked on the API keys from infra."
+notes: ""
+script:
+  - {speaker: "Priya", text: "मैं आज बिलिंग पेज पर काम कर रही हूँ।", lang: "hi", after: 0, expect: "silent"}
+  - {speaker: "Bob", text: "ऐडा, आपका अपडेट क्या है?", lang: "hi", expect: "speak", update: true, reply_topic: "login fix and CI pipeline"}

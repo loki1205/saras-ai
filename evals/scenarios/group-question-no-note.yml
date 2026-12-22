@@ -1,0 +1,11 @@
+name: group-question-no-note
+description: "A group question that nothing in the update or notes covers: stay quiet."
+covers: ["group_question_no_note"]
+language: en
+participants: ["Bob", "Priya"]
+update: "Ada finished the login fix yesterday. Ada is working on the CI pipeline today. Ada is blocked on the API keys from infra."
+notes: ""
+script:
+  - {speaker: "Bob", text: "Does anyone know when the holiday calendar gets published?", after: 0, expect: "silent"}
+  - {speaker: "Priya", text: "I think HR sends it next month.", expect: "silent"}
+  - {speaker: "Bob", text: "Okay, I'll ask them.", expect: "silent"}

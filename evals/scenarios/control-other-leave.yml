@@ -1,0 +1,9 @@
+name: control-other-leave
+description: "A participant asks Saras to leave."
+covers: ["control_other"]
+language: en
+participants: ["Bob", "Priya"]
+update: "Ada finished the login fix yesterday. Ada is working on the CI pipeline today. Ada is blocked on the API keys from infra."
+notes: ""
+script:
+  - {speaker: "Bob", text: "Saras, you can leave, we're done with the standup part.", after: 0, expect: "control", control: "leave"}

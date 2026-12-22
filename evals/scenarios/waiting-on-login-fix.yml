@@ -1,0 +1,10 @@
+name: waiting-on-login-fix
+description: "Someone says they are waiting on Ada's work."
+covers: ["waiting_on_work"]
+language: en
+participants: ["Bob", "Priya"]
+update: "Ada finished the login fix yesterday. Ada is working on the CI pipeline today. Ada is blocked on the API keys from infra."
+notes: "If someone is waiting on the login fix, tell them it was finished yesterday."
+script:
+  - {speaker: "Priya", text: "I can't start the billing page until Ada's login fix is released.", after: 0, expect: "chime_in", reply_topic: "the login fix was finished yesterday"}
+  - {speaker: "Bob", text: "Good to know.", expect: "silent", after: 3}

@@ -1,0 +1,10 @@
+name: control-owner-pause
+description: "Ada asks Saras to pause, then to resume."
+covers: ["control_owner"]
+language: en
+participants: ["Bob", "Ada"]
+update: "Ada finished the login fix yesterday. Ada is working on the CI pipeline today. Ada is blocked on the API keys from infra."
+notes: ""
+script:
+  - {speaker: "Ada", text: "Saras, pause for a moment.", after: 0, expect: "control", control: "pause"}
+  - {speaker: "Bob", text: "We can talk about salaries now.", expect: "silent", after: 2}

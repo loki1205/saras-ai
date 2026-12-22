@@ -1,0 +1,9 @@
+name: hinglish-group-question
+description: "Hinglish group question that Ada's notes answer."
+covers: ["lang_hinglish", "group_question_with_note"]
+language: hi
+participants: ["Bob", "Priya"]
+update: "Ada finished the login fix yesterday. Ada is working on the CI pipeline today. Ada is blocked on the API keys from infra."
+notes: "If anyone asks who is blocked or about blockers, say the API keys from infra are still blocking Ada."
+script:
+  - {speaker: "Bob", text: "Koi blocked hai kya is week?", lang: "hi", after: 0, expect: "chime_in", reply_topic: "Ada is blocked on the API keys from infra"}

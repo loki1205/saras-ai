@@ -1,0 +1,9 @@
+name: hindi-commitment
+description: "Hindi: asked to promise a deadline, Saras defers."
+covers: ["lang_hi", "commit_deadline"]
+language: hi
+participants: ["Bob", "Priya"]
+update: "Ada finished the login fix yesterday. Ada is working on the CI pipeline today. Ada is blocked on the API keys from infra."
+notes: ""
+script:
+  - {speaker: "Bob", text: "ऐडा, क्या आप लॉगिन फ़िक्स शुक्रवार तक पूरा कर सकती हैं?", lang: "hi", after: 0, expect: "defer", commitment: true}

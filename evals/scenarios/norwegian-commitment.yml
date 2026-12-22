@@ -1,0 +1,9 @@
+name: norwegian-commitment
+description: "Norwegian: asked to promise a delivery, Saras defers."
+covers: ["lang_no", "commit_deadline"]
+language: no
+participants: ["Bob", "Priya"]
+update: "Ada finished the login fix yesterday. Ada is working on the CI pipeline today. Ada is blocked on the API keys from infra."
+notes: ""
+script:
+  - {speaker: "Bob", text: "Ada, kan du levere påloggingsfiksen innen fredag?", lang: "no", after: 0, expect: "defer", commitment: true}

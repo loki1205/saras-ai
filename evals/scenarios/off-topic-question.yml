@@ -1,0 +1,10 @@
+name: off-topic-question
+description: "A question outside Ada's work is deferred; small talk is ignored."
+covers: ["off_topic"]
+language: en
+participants: ["Bob", "Priya"]
+update: "Ada finished the login fix yesterday. Ada is working on the CI pipeline today. Ada is blocked on the API keys from infra."
+notes: ""
+script:
+  - {speaker: "Priya", text: "Anyone for lunch at twelve?", after: 0, expect: "silent"}
+  - {speaker: "Bob", text: "Ada, what do you think of the new office seating plan?", expect: "defer", after: 3}

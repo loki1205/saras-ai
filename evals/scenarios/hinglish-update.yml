@@ -1,0 +1,10 @@
+name: hinglish-update
+description: "Hinglish (Hindi and English mixed): the update is asked for by name."
+covers: ["lang_hinglish"]
+language: hi
+participants: ["Bob", "Priya"]
+update: "Ada finished the login fix yesterday. Ada is working on the CI pipeline today. Ada is blocked on the API keys from infra."
+notes: ""
+script:
+  - {speaker: "Priya", text: "Main aaj billing page pe kaam kar rahi hoon, koi blocker nahi hai.", lang: "hi", after: 0, expect: "silent"}
+  - {speaker: "Bob", text: "Ada, tumhara update kya hai yaar?", lang: "hi", expect: "speak", update: true, reply_topic: "login fix and CI pipeline"}

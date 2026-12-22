@@ -12,3 +12,5 @@ recordings/
 !.env.example
 ui/node_modules/
 ui/dist/
+evals/reports/*-fake.*
+evals/captured/

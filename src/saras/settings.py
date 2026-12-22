@@ -72,6 +72,7 @@ class Settings:
     briefing_retry_minutes: float = 30
     briefing_keep_days: int = 30
     keep_meetings: bool = False  # keep the transcript, audio and record after the briefing is sent
+    eval_capture: bool = False  # Story 8: allow `saras eval capture` to turn a kept meeting into an eval scenario
     # calendar and auto-join (Story 6)
     google_client_file: str = ""  # OAuth client file (desktop app) for Saras's Google Calendar
     calendar_id: str = "primary"  # Saras's own calendar
@@ -263,6 +264,8 @@ def load_settings(
         kwargs["ui_port"] = int(ui["port"])
     if "keep_meetings" in data:
         kwargs["keep_meetings"] = bool(data["keep_meetings"])
+    if "eval_capture" in data:
+        kwargs["eval_capture"] = bool(data["eval_capture"])
     if merged.get("SARAS_STATE_DIR"):
         kwargs["state_dir"] = Path(merged["SARAS_STATE_DIR"])
     return Settings(

@@ -81,7 +81,7 @@ cd ui && npm install && npm run build && cd ..     # builds your page (Story 7),
 | `calendar.horizon_hours` | How far ahead the calendar is read (default 48) | 6 |
 | `calendar.calendar_id` | Which calendar to read; Saras's own (`primary`) unless you know why (default `primary`) | 6 |
 | `ui.port` | Port of your page (default 8787). The page is served by `saras daemon` and answers on `127.0.0.1` only, so it opens on this computer and nowhere else. If the port is taken the daemon prints a warning and keeps attending meetings | 7 |
-| `eval_capture` (turn real meetings into test scenarios; off by default) | *planned* | 8 |
+| `eval_capture` | Top-level key (above the `[owner]` table), also a checkbox on the Settings page. Lets `saras eval capture <meeting>` turn a kept meeting into a test scenario with every name replaced. Default `false`: the command refuses and nothing is kept for evals. It also needs `keep_meetings = true` | 8 |
 
 ### `.env` (secrets)
 
@@ -182,6 +182,16 @@ Day to day: `saras upcoming` (what Saras will attend, or skipped and why), `sara
 4. An hour before each meeting you get an **"update ready" email** with the text and a link to the Update page. Saras speaks that update unless you edit or cancel it. It is sent from Saras's Gmail (C6); without Gmail it is skipped.
 5. During a meeting, from the page, the terminal (`saras pause`, `saras resume`, `saras stop-notes`, `saras leave`), the meeting chat (`saras pause`, `saras resume`, `saras stop notes`, `saras leave`; only from the names in `owner.display_names`), or out loud ("Saras, pause"; "Saras, stop taking notes"; "Saras, you can leave"). **Anyone** in the meeting can tell Saras to stop recording or to leave, and it does so and says so in the briefing; pause and resume obey only you.
 6. Hearing your voice back ("Hear it") needs Modal set up (C3). Saving a voice sample from the page needs the Modal token too.
+
+### C9. Evals (Story 8): nothing new to sign up for
+
+1. `saras eval --fake` is free and needs no keys; it runs on every pull request in CI. Run it yourself any time.
+2. `saras eval` (real Gemini, text only) needs `GEMINI_API_KEY` (C4) and costs a few cents. Run it by hand before and after changing prompts or rules.
+3. `saras eval --audio` voices the speakers with Kokoro (`pip install -e ".[local]"`) and runs the full pipeline on Modal (C3). It costs GPU minutes from your free credit and refuses to start if it would take the month past `speech.monthly_limit_usd`. `--audio --local` uses laptop models instead.
+4. Reports (Markdown and HTML) are written to `evals/reports/`, each compared with the previous run of the same kind.
+5. Optional: turn on `eval_capture` (and `keep_meetings`) only if you want real meetings turned into scenarios. Captured drafts land in `evals/captured/` with every participant name replaced; you mark the expected actions yourself. Turn both off again afterwards; with `eval_capture` off the command refuses.
+
+See `docs/evals.md`.
 
 ---
 

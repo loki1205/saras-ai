@@ -1,0 +1,14 @@
+# Add this job under `jobs:` in .github/workflows/tests.yml (the build app may not edit workflow files).
+# It runs the free scripted eval on every pull request.
+  evals:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: python -m pip install --upgrade pip && pip install -e ".[dev]"
+      # The free scripted run: scenarios, the harness and the rule checks. No Gemini, no Modal, no keys.
+      - run: saras eval --fake --reports "$RUNNER_TEMP/eval-reports"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: eval-report, path: "${{ runner.temp }}/eval-reports", if-no-files-found: ignore}

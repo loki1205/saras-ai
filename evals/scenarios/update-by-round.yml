@@ -1,0 +1,11 @@
+name: update-by-round
+description: "Nobody says the name: the round simply reaches Ada's turn."
+covers: ["update_by_round"]
+language: en
+participants: ["Bob", "Priya"]
+update: "Ada finished the login fix yesterday. Ada is working on the CI pipeline today. Ada is blocked on the API keys from infra."
+notes: ""
+script:
+  - {speaker: "Bob", text: "Let's go round the table. Priya, go ahead.", after: 0}
+  - {speaker: "Priya", text: "Yesterday I reviewed the billing page. Today I'm testing it. No blockers.", expect: "silent"}
+  - {speaker: "Bob", text: "Thanks Priya. Okay, and next...", expect: "speak", update: true, reply_topic: "login fix and CI pipeline"}

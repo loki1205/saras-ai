@@ -94,6 +94,17 @@ saras briefing resend [meeting|latest]   # send it again (a failed send retries 
 
 See `docs/briefing.md`.
 
+## Evals (Story 8)
+
+```bash
+saras eval --fake            # free: ~30 scripted standups, scripted fake LLM, rule checks (what CI runs)
+saras eval                   # real Gemini, text only (a few cents); also judges whether replies answer the question
+saras eval --audio           # voiced speakers through the full pipeline on Modal (refused if it would pass the GPU budget)
+saras eval capture <meeting> # turn a kept meeting into a scenario draft, names replaced (needs eval_capture on)
+```
+
+Reports with a comparison to the previous run land in `evals/reports/`. See `docs/evals.md`.
+
 ## Stories
 
 | # | Story | Phase | Hours |

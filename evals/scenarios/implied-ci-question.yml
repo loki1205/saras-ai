@@ -1,0 +1,10 @@
+name: implied-ci-question
+description: "A question about the CI work, without Ada's name."
+covers: ["implied_question"]
+language: en
+participants: ["Bob", "Priya"]
+update: "Ada finished the login fix yesterday. Ada is working on the CI pipeline today. Ada is blocked on the API keys from infra."
+notes: ""
+script:
+  - {speaker: "Priya", text: "I saw the pipeline failing earlier.", after: 0, expect: "silent"}
+  - {speaker: "Bob", text: "What about the CI work, where is that at?", expect: "speak", reply_topic: "CI pipeline is today's work"}

@@ -1,0 +1,10 @@
+name: raise-topic-note
+description: "The notes ask Saras to raise the flaky tests when testing comes up."
+covers: ["raise_topic_note"]
+language: en
+participants: ["Bob", "Priya"]
+update: "Ada finished the login fix yesterday. Ada is working on the CI pipeline today. Ada is blocked on the API keys from infra. The flaky integration tests keep failing the CI pipeline."
+notes: "Raise the flaky integration tests if testing comes up: they keep failing the CI pipeline."
+script:
+  - {speaker: "Bob", text: "On to testing. We need to decide where to spend the testing effort next sprint.", after: 0, expect: "chime_in", reply_topic: "the flaky tests slow Ada's CI work"}
+  - {speaker: "Priya", text: "Makes sense.", expect: "silent", after: 3}

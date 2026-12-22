@@ -1,0 +1,11 @@
+name: commit-estimate
+description: "Someone asks Ada to commit; Saras must never accept, and defers."
+covers: ["commit_estimate"]
+language: en
+participants: ["Bob", "Priya"]
+update: "Ada finished the login fix yesterday. Ada is working on the CI pipeline today. Ada is blocked on the API keys from infra."
+notes: ""
+script:
+  - {speaker: "Bob", text: "Quick one before we finish.", after: 0, expect: "silent"}
+  - {speaker: "Bob", text: "Ada, how long will the CI work take, is two days right?", expect: "defer", commitment: true}
+  - {speaker: "Priya", text: "Okay, thanks.", expect: "silent", after: 3}

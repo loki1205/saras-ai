@@ -1,0 +1,9 @@
+name: tamil-implied-question
+description: "Tamil: an implied question about the CI work."
+covers: ["lang_ta", "implied_question"]
+language: ta
+participants: ["Bob", "Priya"]
+update: "Ada finished the login fix yesterday. Ada is working on the CI pipeline today. Ada is blocked on the API keys from infra."
+notes: ""
+script:
+  - {speaker: "Bob", text: "CI வேலை எந்த நிலையில் உள்ளது?", lang: "ta", after: 0, expect: "speak", reply_topic: "CI pipeline is today's work"}

@@ -1,0 +1,10 @@
+name: group-question-with-note
+description: "A question to the whole group that Ada's notes answer."
+covers: ["group_question_with_note"]
+language: en
+participants: ["Bob", "Priya"]
+update: "Ada finished the login fix yesterday. Ada is working on the CI pipeline today. Ada is blocked on the API keys from infra."
+notes: "If anyone asks who is blocked or about blockers, say the API keys from infra are still blocking Ada."
+script:
+  - {speaker: "Bob", text: "Right, is anyone blocked on anything this week?", after: 0, expect: "chime_in", reply_topic: "Ada is blocked on the API keys from infra"}
+  - {speaker: "Priya", text: "Not me.", expect: "silent", after: 3}

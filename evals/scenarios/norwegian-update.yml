@@ -1,0 +1,10 @@
+name: norwegian-update
+description: "Norwegian standup: Ada is asked for the update."
+covers: ["lang_no"]
+language: no
+participants: ["Bob", "Priya"]
+update: "Ada finished the login fix yesterday. Ada is working on the CI pipeline today. Ada is blocked on the API keys from infra."
+notes: ""
+script:
+  - {speaker: "Priya", text: "I dag jobber jeg med faktureringssiden.", lang: "no", after: 0, expect: "silent"}
+  - {speaker: "Bob", text: "Ada, kan du gi oss oppdateringen din?", lang: "no", expect: "speak", update: true, reply_topic: "login fix and CI pipeline"}
