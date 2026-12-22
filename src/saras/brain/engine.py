@@ -52,6 +52,7 @@ class Attendant:
         self.gap_s, self.pause_s, self.pause_timeout_s, self.interrupt_s = gap_s, pause_s, pause_timeout_s, interrupt_s
         self.update_given = False
         self.introduced = False
+        self.notetaker = False  # the owner is in the meeting: Saras listens and records but never speaks
         self._task: asyncio.Task | None = None
         self._tasks: set[asyncio.Task] = set()
         self._lock = asyncio.Lock()
@@ -99,7 +100,7 @@ class Attendant:
     def on_utterance(self, u: Utterance, ended_at: float | None = None) -> asyncio.Task | None:
         """A finished utterance. Saras's own voice (or an unknown speaker while she talks) is only logged."""
         self.record.add_utterance(u)
-        if self.is_self(u.speaker) or (self._speaking and u.speaker == UNKNOWN):
+        if self.is_self(u.speaker) or (self._speaking and u.speaker == UNKNOWN) or self.notetaker:
             return None
         if self._task and not self._task.done():
             self._task.cancel()
@@ -118,6 +119,17 @@ class Attendant:
         while self._tasks:
             await asyncio.gather(*list(self._tasks), return_exceptions=True)
 
+    async def set_notetaker(self, on: bool) -> None:
+        """Switch between stand-in and silent notetaker. Going silent stops any speech and drops anything pending at once."""
+        self.notetaker = on
+        if not on:
+            return
+        if self._handle is not None and not self._handle.stopped:
+            self._handle.stop()
+        for t in list(self._tasks):
+            t.cancel()
+        await asyncio.gather(*list(self._tasks), return_exceptions=True)
+
     async def shutdown(self) -> None:
         for t in list(self._tasks):
             t.cancel()
@@ -127,7 +139,7 @@ class Attendant:
 
     async def introduce(self) -> None:
         """Say who Saras is, once, at the first natural pause."""
-        if self.introduced:
+        if self.introduced or self.notetaker:
             return
         self.introduced = True
         if await self._wait_pause(asyncio.get_running_loop().time(), 3 * self.pause_timeout_s):
@@ -158,6 +170,8 @@ class Attendant:
         await self._act(u, d, ended_at)
 
     async def _act(self, u: Utterance, d: Decision, ended_at: float) -> None:
+        if self.notetaker:
+            return
         if d.action is Action.SILENT:
             return
         if d.action is Action.DEFER:
@@ -211,6 +225,8 @@ class Attendant:
 
     async def _speak(self, text: str, kind: str, reason: str = "", ended_at: float | None = None) -> None:
         async with self._lock:
+            if self.notetaker:  # a hard stop, whatever got us here
+                return
             loop = asyncio.get_running_loop()
             first: list[float] = []
             self._speak_clock = self.clock()
