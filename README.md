@@ -31,6 +31,18 @@ Join calls you attend, phone calls, video or an avatar, live suggestions to you,
 | Thinking | Gemini Flash, paid tier | Google API |
 | Briefing | Gmail SMTP | Free |
 
+## Quick start (Story 1: joining layer)
+
+```bash
+pip install -e ".[dev]"
+cp saras.example.toml saras.toml && cp .env.example .env   # fill in the owner and ATTENDEE_API_KEY
+saras attendee up                                          # see docs/attendee.md for first-time setup
+saras test-call https://meet.google.com/abc-defg-hij
+pytest                                                     # no network, uses a fake Attendee
+```
+
+Commands: `saras join <url> [--guest]`, `saras say <wav>`, `saras leave`, `saras test-call <url>`, `saras attendee up|down`.
+
 ## Stories
 
 | # | Story | Phase | Hours |
