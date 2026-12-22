@@ -6,6 +6,12 @@ name: Build story from handoff
 on:
   issues:
     types: [labeled]
+  # Started by chain-next-story.yml when the previous story's PR is merged.
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: Issue number of the story to build
+        required: true
 
 concurrency:
   group: build-story
@@ -13,7 +19,9 @@ concurrency:
 
 jobs:
   build:
-    if: github.event.label.name == 'build'
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'build'
+    env:
+      ISSUE: ${{ github.event.issue.number || inputs.issue }}
     runs-on: ubuntu-latest
     timeout-minutes: 240
     permissions:
@@ -48,13 +56,13 @@ jobs:
             speaks in his cloned voice when he is addressed, and emails him a briefing afterwards.
 
             Repository: ${{ github.repository }}
-            Issue: #${{ github.event.issue.number }}
+            Issue: #${{ github.event.issue.number || inputs.issue }}
 
-            1. Read the issue with `gh issue view ${{ github.event.issue.number }}`. Its body has a line
+            1. Read the issue with `gh issue view ${{ github.event.issue.number || inputs.issue }}`. Its body has a line
                "Handoff: <path>" naming the handoff file. Read that file in full, then README.md
                (product context) and the earlier handoffs in handoffs/ that it builds on.
                If no handoff file is named or it does not exist, comment on the issue saying so and stop.
-            2. Create the branch `story/${{ github.event.issue.number }}` from the default branch.
+            2. Create the branch `story/${{ github.event.issue.number || inputs.issue }}` from the default branch.
             3. Build the story exactly as the handoff says: follow its decisions and build order,
                write tests, and run `pytest` after each step. Do not build things the handoff
                lists under "Not in this story". Keep all existing tests passing.
@@ -62,7 +70,7 @@ jobs:
                have a fake or mock so the tests run here without secrets; mark live tests to skip
                when their key is missing.
             4. Commit in small, clear steps, push the branch, and open a pull request with
-               `gh pr create`. The PR body must include "Closes #${{ github.event.issue.number }}",
+               `gh pr create`. The PR body must include "Closes #${{ github.event.issue.number || inputs.issue }}",
                a summary of what was built, and the handoff's checklist with each item ticked or
                left open, plus a note for any item that needs something you could not do here
                (for example a live call test or a key).

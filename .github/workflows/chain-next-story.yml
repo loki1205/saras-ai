@@ -1,0 +1,36 @@
+# When a story's pull request is merged, start the build of the next story.
+# Story N is issue #N, and its PR branch is story/<issue-number>.
+# The next build is started with workflow_dispatch, because labels added with
+# the workflow's own token do not trigger other workflows.
+name: Build next story after merge
+
+on:
+  pull_request:
+    types: [closed]
+
+jobs:
+  next:
+    if: github.event.pull_request.merged == true && startsWith(github.event.pull_request.head.ref, 'story/')
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      issues: write
+    steps:
+      - name: Start the next story
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: |
+          done_issue="${BRANCH#story/}"
+          next=$((done_issue + 1))
+          state=$(gh issue view "$next" -R "$REPO" --json state,labels --jq '.state + " " + ([.labels[].name] | join(","))' 2>/dev/null || true)
+          echo "Merged story issue #$done_issue; next issue #$next: $state"
+          case "$state" in
+            OPEN*handoff*)
+              gh issue edit "$next" -R "$REPO" --add-label build
+              gh workflow run build-story.yml -R "$REPO" -f issue="$next"
+              gh issue comment "$next" -R "$REPO" --body "Story #$done_issue was merged, so this story's build has started automatically."
+              ;;
+            *) echo "No open planned story #$next; the chain stops here." ;;
+          esac
