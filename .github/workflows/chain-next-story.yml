@@ -15,6 +15,7 @@ jobs:
     permissions:
       actions: write
       issues: write
+      contents: read
     steps:
       - name: Start the next story
         env:
@@ -29,7 +30,7 @@ jobs:
           case "$state" in
             OPEN*handoff*)
               gh issue edit "$next" -R "$REPO" --add-label build
-              gh workflow run build-story.yml -R "$REPO" -f issue="$next"
+              gh workflow run build-story.yml -R "$REPO" --ref main -f issue="$next"
               gh issue comment "$next" -R "$REPO" --body "Story #$done_issue was merged, so this story's build has started automatically."
               ;;
             *) echo "No open planned story #$next; the chain stops here." ;;

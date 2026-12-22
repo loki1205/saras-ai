@@ -104,7 +104,7 @@ jobs:
             OPEN*handoff*)
               gh issue edit "$next" -R "$REPO" --add-label build
               gh issue comment "$next" -R "$REPO" --body "Story #$ISSUE passed its tests and was merged automatically, so this story's build has started."
-              gh workflow run build-story.yml -R "$REPO" -f issue="$next"
+              gh workflow run build-story.yml -R "$REPO" --ref main -f issue="$next"
               ;;
             *) echo "No open planned story #$next; the chain stops here." ;;
           esac
