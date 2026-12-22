@@ -91,6 +91,8 @@ class FakeGitHub:
                 rows = [r for r in rows if r["commit"]["author"]["date"] >= q["since"]]
             if kind == "issues" and "since" in q:
                 rows = [r for r in rows if r["updated_at"] >= q["since"]]
+        if kind == "issues" and "assignee" in q:
+            rows = [r for r in rows if q["assignee"] in [a["login"] for a in r["assignees"]] and r["state"] == q.get("state", "open")]
         size = int(self.page_size or q.get("per_page", 30))
         page = int(q.get("page", 1))
         chunk = rows[(page - 1) * size: page * size]

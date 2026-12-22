@@ -182,7 +182,11 @@ class GitHubReader:
         for i in await self._pages(f"/repos/{repo}/issues", {"state": "all", "since": iso, "sort": "updated", "direction": "desc"}):
             if "pull_request" in i:
                 continue
-            items += self._issue(repo, me, i, since)
+            items += [x for x in self._issue(repo, me, i, since) if x.kind != "issue_assigned"]
+        # Open issues assigned to the user are still current work however long ago they were touched.
+        for i in await self._pages(f"/repos/{repo}/issues", {"state": "open", "assignee": me}):
+            if "pull_request" not in i:
+                items += [x for x in self._issue(repo, me, i, since) if x.kind == "issue_assigned"]
         return items
 
     async def _pull(self, repo: str, me: str, p: dict, since: datetime) -> list[Item]:
