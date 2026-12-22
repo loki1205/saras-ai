@@ -19,6 +19,7 @@ from .testcall import run_test_call
 from .speech import gpu
 from .speech.budget import BudgetExceeded
 from .speech.client import SpeechError
+from .brain.llm import LLMError
 from .speech.voice import ModalVolumeStore, VoiceSampleError, set_voice
 from .types import JoinMode
 
@@ -70,6 +71,13 @@ def build_parser() -> argparse.ArgumentParser:
     e.add_argument("url")
     e.add_argument("--guest", action="store_true")
     e.add_argument("--local", action="store_true", help="laptop mode: faster-whisper small + Kokoro, no Modal")
+
+    a = sub.add_parser("attend", help="join and take part in the meeting: give the update, answer, defer")
+    a.add_argument("url")
+    a.add_argument("--guest", action="store_true")
+    a.add_argument("--update", type=Path, default=Path("update.md"), help="the update to give (default: update.md)")
+    a.add_argument("--notes", type=Path, default=Path("notes.md"), help="notes and wishes for this meeting (default: notes.md)")
+    a.add_argument("--local", action="store_true", help="laptop mode: faster-whisper small + Kokoro, no Modal")
     return p
 
 
@@ -97,6 +105,31 @@ async def _echo_call(settings: Settings, args) -> int:
     finally:
         await adapter.client.close()
     return 0
+
+
+async def _attend(settings: Settings, args) -> int:
+    from .brain.attend import Attend, read_text
+    from .brain.llm import GeminiLLM
+
+    if not args.update.is_file():
+        print(f"saras: no update at {args.update}; Saras will have nothing to report (write one, or pass --update).", file=sys.stderr)
+    llm = GeminiLLM(settings.require_gemini_key(), settings.gemini_model)
+    adapter = GoogleMeetAdapter(settings)
+    mode = JoinMode.GUEST if args.guest else JoinMode.SIGNED_IN
+    loop = asyncio.get_running_loop()
+    attend = Attend(adapter, make_speech(settings, args.local), llm, settings,
+                    read_text(args.update), read_text(args.notes))
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        loop.add_signal_handler(sig, lambda: asyncio.ensure_future(attend.session.close("interrupted")))
+    try:
+        record = await attend.run(args.url, mode)
+    finally:
+        await adapter.client.close()
+    lat = sorted(x.latency_s for x in record.said if x.latency_s is not None)
+    print(f"Left: {record.end_reason}. Saras spoke {len(record.said)} times, deferred {len(record.deferred)}, "
+          f"was interrupted {record.interruptions} times. Cost ~${record.cost.get('usd', 0):.4f}"
+          + (f", median reply latency {lat[len(lat) // 2]:.2f}s" if lat else "") + f".\nRecord: {attend.record_path}")
+    return 1 if attend.session.failure else 0
 
 
 async def _voice_test(settings: Settings, args) -> int:
@@ -179,6 +212,8 @@ def main(argv: list[str] | None = None) -> int:
             print("Leaving the call.")
             return 0
         settings.require_api_key()
+        if args.command == "attend":
+            return asyncio.run(_attend(settings, args))
         if args.command == "echo-call":
             return asyncio.run(_echo_call(settings, args))
         mode = JoinMode.GUEST if args.guest else JoinMode.SIGNED_IN
@@ -186,7 +221,7 @@ def main(argv: list[str] | None = None) -> int:
             return asyncio.run(_join(settings, args.url, mode))
         if args.command == "test-call":
             return asyncio.run(_test_call(settings, args))
-    except (ConfigError, NoCurrentCall, BudgetExceeded, SpeechError, VoiceSampleError, gpu.ModalError, ValueError, RuntimeError, TimeoutError) as e:
+    except (ConfigError, NoCurrentCall, BudgetExceeded, SpeechError, LLMError, VoiceSampleError, gpu.ModalError, ValueError, RuntimeError, TimeoutError) as e:
         print(f"saras: {e}", file=sys.stderr)
         return 1
     return 0
