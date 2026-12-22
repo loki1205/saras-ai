@@ -263,3 +263,14 @@ def test_settings_read_and_write(env):
     assert client.put("/api/settings", json={"repos": ["not a repo"]}).status_code == 400
     assert client.put("/api/settings", json={"gemini_cost_cap_usd": "lots"}).status_code == 400
     assert "[owner]" in ctx.config_path.read_text()
+
+
+def test_the_react_app_is_part_of_the_repo_and_builds_into_the_folder_the_server_reads():
+    from pathlib import Path
+    from saras.web.app import UI_DIR
+    root = Path(__file__).resolve().parents[1] / "ui"
+    assert UI_DIR == root / "dist"
+    pages = {p.stem for p in (root / "src" / "pages").glob("*.jsx")}
+    assert pages == {"Upcoming", "Live", "Update", "Notes", "Voice", "Briefings", "Settings"}
+    assert "viewport" in (root / "index.html").read_text()  # phone-sized layout
+    assert "@media" in (root / "src" / "style.css").read_text() and "minmax(140px" in (root / "src" / "style.css").read_text()
