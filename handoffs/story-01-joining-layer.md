@@ -24,12 +24,13 @@ Budget: about 25 hours. Zero cost.
 | Meeting bots | **Attendee**, open source, self-hosted with Docker Compose (Attendee, Postgres, Redis). Pin an exact Attendee version. Saras calls Attendee's REST API and runs its own websocket server that Attendee connects to for realtime audio |
 | Platform | **Google Meet only** in this story. Put the platform behind a `MeetingAdapter` interface so Zoom and Teams can be added later without touching the rest |
 | Join modes | **Two modes, chosen per meeting.** *Signed in*: joins with Saras's own Google account, so no one has to admit it. *Guest*: joins by name and waits until someone clicks Admit. Default is signed in. **If a signed-in join is refused or blocked (for example a work meeting that bars outside accounts), fall back to guest automatically** and log why |
-| Display name | `Saras (Loknath's AI assistant)`, configurable |
+| Owner settings | This story creates the **owner settings** every later story reads: name, display names in meetings, email, time zone. Nothing about any particular person is hard-coded; Loknath is just the first owner (see `handoffs/README.md`) |
+| Display name | `Saras (<owner name>'s AI assistant)`, from the owner settings |
 | Audio in | Attendee's realtime websocket sends one **mixed** stream (`realtime_audio.mixed`): 16 kHz, mono, 16-bit PCM, base64. Saras exposes it as an async stream of timestamped frames |
 | Who said what | Attendee's live **Meet captions** carry speaker names. Saras turns them into timestamped `Caption(speaker, text, start, end)` events. Captions are used for **names and timing**; accurate words come from Whisper in Story 2, aligned to these timestamps |
 | Languages | Meetings may be in English, Hindi, Tamil, Norwegian or a mix. Caption language is a per-meeting setting (default English); wrong-language caption text is acceptable because only the speaker names and timing are relied on. Saras will **reply in English only** in v1 (later stories) |
 | Audio out | Saras sends `realtime_audio.bot_output` chunks (16-bit PCM, 16 kHz) **paced at real time**, about 100 ms per chunk with at most 200 ms queued ahead. Attendee has no documented way to cancel queued audio, so **stopping means no longer sending**. `speak()` returns a handle whose `stop()` silences Saras within about 200 ms |
-| Saying it's an AI | On joining, Saras posts a chat message: "Hi, I'm Saras, Loknath's AI assistant. I'm taking notes for him and may answer questions about his work." The spoken introduction comes with the voice in a later story |
+| Saying it's an AI | On joining, Saras posts a chat message: "Hi, I'm Saras, <owner name>'s AI assistant. I'm taking notes for them and may answer questions about their work." The spoken introduction comes with the voice in a later story |
 | Leaving | Saras leaves when the meeting ends, when it is the only participant left, on `saras leave`, or after a maximum of 90 minutes (configurable) |
 | Secrets | Attendee API key and any credentials in `.env` (git-ignored), read through one settings module. Never logged |
 | Not your own machine's audio | Nothing in this story uses the laptop's microphone or speakers; all audio goes through Attendee |
@@ -51,7 +52,7 @@ Budget: about 25 hours. Zero cost.
 
 ## 4. Build order
 
-1. Project skeleton: `pyproject.toml`, package, settings from `.env`, CLI entry point, pytest running in CI.
+1. Project skeleton: `pyproject.toml`, package, settings from `.env` and a config file with the owner settings, CLI entry point, pytest running in CI.
 2. A **fake Attendee** for tests: a small local server that mimics the REST endpoints and the realtime websocket (sends recorded mixed audio and captions, accepts bot output). Everything below is tested against it.
 3. `MeetingAdapter` interface and data types (`AudioFrame`, `Caption`, `Participant`, status events).
 4. Realtime audio server: incoming frames, outgoing paced audio, `stop()`.
