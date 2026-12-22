@@ -6,6 +6,8 @@ jobs:
   pytest:
     name: pytest (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    # A hanging test must not hold a runner for hours (Windows timing issues are known; see the open issue).
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
