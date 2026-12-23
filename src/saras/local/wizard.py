@@ -25,6 +25,19 @@ from .envfile import set_env
 from .probes import Probes
 
 
+
+AUDIO_SUFFIXES = (".wav", ".mp3", ".m4a", ".flac", ".ogg")
+
+
+def _typed_path(text: str) -> Path:
+    """A path as typed or dragged into a terminal: surrounding quotes removed, `\\ ` (an escaped space,
+    which macOS and Linux terminals add when a file is dragged in) turned back into a space, ~ expanded."""
+    t = text.strip().strip('"\'')
+    if "\\ " in t or "\\(" in t or "\\)" in t:
+        t = t.replace("\\ ", " ").replace("\\(", "(").replace("\\)", ")")
+    return Path(t).expanduser()
+
+
 class IO:
     """Talking to the owner. Tests use a scripted one."""
 
@@ -256,7 +269,14 @@ class Wizard:
         if path.lower() == "skip" or (not path and not already):
             return None
         if path:
-            p = Path(path.strip('"\'')).expanduser()
+            p = _typed_path(path)
+            if p.is_dir():
+                found = sorted(f.name for f in p.iterdir() if f.suffix.lower() in AUDIO_SUFFIXES)
+                hint = ("Audio files there: " + ", ".join(found[:8])) if found else "No audio files (WAV, MP3, M4A, FLAC, OGG) there."
+                return Result("Voice sample", FAIL, f"{p} is a folder, not a recording. {hint}",
+                              f"Give the whole path of the file, e.g. {p / (found[0] if found else 'voice.m4a')}. Tip: drag the file into the Terminal window.")
+            if not p.exists():
+                return Result("Voice sample", FAIL, f"No file at {p}", "Check the name and folder. Tip: drag the file into the Terminal window to paste its exact path.")
             try:
                 self.hooks.voice_upload(s, p)
             except Exception as e:

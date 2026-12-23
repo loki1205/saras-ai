@@ -217,3 +217,21 @@ def test_nothing_about_the_author_is_in_the_code_docs_or_defaults():
                            cwd=ROOT, capture_output=True, text=True).stdout.split()
     hits = [f for f in files if (ROOT / f).is_file() and any(w in (ROOT / f).read_text(errors="ignore", encoding="utf-8").lower() for w in ("loknath", "mishra"))]
     assert hits == []
+
+
+def test_voice_step_given_a_folder_lists_the_audio_there(home, tmp_path):
+    folder = tmp_path / "Downloads"
+    folder.mkdir()
+    (folder / "New Recording.m4a").write_bytes(b"x")
+    (folder / "notes.txt").write_text("x", encoding="utf-8")
+    w, io, _ = make(home, [str(folder)])
+    w.run_step("voice")
+    assert "is a folder" in io.text and "New Recording.m4a" in io.text and "notes.txt" not in io.text
+
+
+def test_voice_step_accepts_a_path_dragged_into_the_terminal(home, tmp_path):
+    rec = tmp_path / "New Recording (2).m4a"
+    rec.write_bytes(b"x")
+    dragged = str(rec).replace(" ", "\\ ").replace("(", "\\(").replace(")", "\\)")
+    w, io, _ = make(home, [dragged])
+    assert w.run_step("voice") == "done"
