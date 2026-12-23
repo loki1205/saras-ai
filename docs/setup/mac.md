@@ -69,7 +69,13 @@ Saras joins Meet as a **guest**: it knocks and someone clicks Admit. No Google a
     saras attendee up
     ```
 
-2. **Create an Attendee API key.** Open http://localhost:8000, create an account (it exists only on your computer), then Settings, API Keys, create one.
+2. **Create an Attendee account and API key.** Open http://localhost:8000 and sign up (the account exists only on your computer). **No email is sent:** Attendee writes the confirmation link to its log. Get it with:
+
+    ```bash
+    docker compose -f docker-compose.attendee.yml logs app | grep confirm-email
+    ```
+
+    Open the `http://localhost:8000/accounts/confirm-email/...` link it prints, sign in, then Settings, API Keys, create one.
 3. **Give the key to Saras:**
 
     ```bash

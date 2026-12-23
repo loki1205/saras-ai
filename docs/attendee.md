@@ -31,7 +31,7 @@ docker compose -f docker-compose.attendee.yml run --rm app python manage.py migr
 saras attendee up          # same as: docker compose -f docker-compose.attendee.yml up -d
 ```
 
-Open <http://localhost:8000>, create the admin account when asked, and sign in. `saras attendee down` stops everything (data stays in Docker volumes).
+Open <http://localhost:8000>, sign up, and sign in. **No email is sent** on your own computer: Attendee writes the confirmation link to its log. Get it with `docker compose -f docker-compose.attendee.yml logs app | grep confirm-email` and open the `http://localhost:8000/accounts/confirm-email/...` link it prints. `saras attendee down` stops everything (data stays in Docker volumes).
 
 ## 4. Create the API key
 
