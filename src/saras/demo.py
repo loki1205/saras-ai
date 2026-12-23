@@ -1,0 +1,254 @@
+"""`saras demo`: a scripted standup for showing Saras off.
+
+Pretend teammates join the call as extra Attendee bots and say their lines from a script; Saras joins as
+usual and answers for real (quick answers, Gemini, your cloned voice). You can be in the call too.
+
+The teammates' voices are made on this computer before anyone joins: macOS's built-in `say` (no install),
+or Kokoro if it is installed (`pip install -e ".[local]"`). Script: demo/standup.toml (copy it to change it).
+In the script `{owner}` becomes your name.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import dataclasses
+import platform
+import shutil
+import subprocess
+import sys
+import tempfile
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from .logs import log
+from .settings import Settings
+from .types import JoinMode, Status
+
+DEFAULT_SCRIPT = Path("demo/standup.toml")
+
+
+class DemoError(RuntimeError):
+    pass
+
+
+@dataclass(frozen=True)
+class Actor:
+    name: str
+    say_voice: str = ""  # macOS voice, e.g. "Veena" (Indian English); "" = the system default
+    kokoro_voice: str = "af_heart"
+
+
+@dataclass(frozen=True)
+class Line:
+    who: str  # an actor's name, or "you"
+    text: str
+    wait_for_saras: bool = False  # after this line, wait until Saras has answered
+    pause_s: float = 0.6
+
+
+@dataclass
+class Script:
+    actors: list[Actor]
+    lines: list[Line]
+    title: str = "Saras demo standup"
+    voices: dict[str, list[bytes]] = field(default_factory=dict)
+
+
+def load_script(path: Path, owner_name: str) -> Script:
+    if not path.is_file():
+        raise DemoError(f"No demo script at {path}. Run this from the saras-ai folder, or pass --script.")
+    data = tomllib.loads(path.read_text(encoding="utf-8"))
+    actors = [Actor(a["name"], a.get("say_voice", ""), a.get("kokoro_voice", "af_heart")) for a in data.get("actor", [])]
+    if not actors:
+        raise DemoError(f"{path} has no [[actor]] entries.")
+    names = {a.name for a in actors}
+    lines = []
+    for i, ln in enumerate(data.get("line", []), 1):
+        who = ln.get("who", "")
+        if who not in names and who != "you":
+            raise DemoError(f"{path}, line {i}: unknown speaker {who!r} (actors: {', '.join(sorted(names))}, or \"you\")")
+        lines.append(Line(who, ln["say"].replace("{owner}", owner_name), bool(ln.get("wait_for_saras", False)),
+                          float(ln.get("pause_s", 0.6))))
+    if not lines:
+        raise DemoError(f"{path} has no [[line]] entries.")
+    return Script(actors, lines, data.get("title", "Saras demo standup"))
+
+
+# ---- voices for the teammates -------------------------------------------------------------------------------
+
+def _say_voices() -> set[str]:
+    try:
+        out = subprocess.run(["say", "-v", "?"], capture_output=True, text=True, timeout=20).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return set()
+    return {ln.split("  ")[0].strip() for ln in out.splitlines() if ln.strip()}
+
+
+def render_with_say(text: str, voice: str, available: set[str]) -> bytes:
+    from .wav import read_wav_16k_mono
+
+    with tempfile.TemporaryDirectory() as d:
+        out = Path(d) / "line.wav"
+        cmd = ["say", "-o", str(out), "--file-format=WAVE", "--data-format=LEI16@16000"]
+        if voice and voice in available:
+            cmd += ["-v", voice]
+        cmd.append(text)
+        subprocess.run(cmd, check=True, capture_output=True, timeout=120)
+        return read_wav_16k_mono(out)
+
+
+async def render_voices(script: Script) -> None:
+    """Make every teammate line's audio now, so nobody waits for it during the demo."""
+    use_say = platform.system() == "Darwin" and shutil.which("say") is not None
+    if use_say:
+        available = _say_voices()
+        for a in script.actors:
+            if a.say_voice and a.say_voice not in available:
+                print(f"  (voice {a.say_voice!r} is not installed for {a.name}: using the default voice. Add it in "
+                      "System Settings > Accessibility > Spoken Content > System Voice > Manage Voices)")
+    else:
+        try:
+            from .speech.local import LocalSpeechService
+        except ImportError as e:  # pragma: no cover
+            raise DemoError("Teammate voices need macOS, or Kokoro: pip install -e \".[local]\"") from e
+        kokoro = LocalSpeechService()
+    by_name = {a.name: a for a in script.actors}
+    for i, ln in enumerate(script.lines):
+        if ln.who == "you":
+            continue
+        a = by_name[ln.who]
+        if use_say:
+            pcm = await asyncio.to_thread(render_with_say, ln.text, a.say_voice, available)
+            script.voices[str(i)] = [pcm]
+        else:  # pragma: no cover - needs Kokoro
+            kokoro.voice = a.kokoro_voice
+            script.voices[str(i)] = [c async for c in kokoro.speak(ln.text)]
+        print(f"  voiced {ln.who}: {ln.text[:60]}{'...' if len(ln.text) > 60 else ''}")
+
+
+# ---- running it ----------------------------------------------------------------------------------------------
+
+def actor_settings(settings: Settings, index: int) -> Settings:
+    """Each teammate bot gets its own audio port (8766, 8767, ...)."""
+    port = settings.realtime_port + 1 + index
+    public = settings.realtime_public_url.rsplit(":", 1)[0] + f":{port}"
+    return dataclasses.replace(settings, realtime_port=port, realtime_public_url=public)
+
+
+async def wait_until(cond, timeout: float, step: float = 0.1) -> bool:
+    loop = asyncio.get_running_loop()
+    end = loop.time() + timeout
+    while loop.time() < end:
+        if cond():
+            return True
+        await asyncio.sleep(step)
+    return cond()
+
+
+class Director:
+    """Plays the script: each teammate's line through its own bot, then (when asked) waits for Saras."""
+
+    def __init__(self, script: Script, actors: dict, attend, owner_name: str, answer_timeout: float = 25.0):
+        self.script, self.actors, self.attend, self.owner_name = script, actors, attend, owner_name
+        self.answer_timeout = answer_timeout
+
+    def _saras_busy(self) -> bool:
+        a = self.attend.attendant
+        return a._speaking or any(not t.done() for t in a._tasks)
+
+    async def wait_for_saras(self, said_before: int) -> None:
+        """Until Saras has started answering, then until it has finished (and a short beat after)."""
+        rec = self.attend.record
+        started = await wait_until(lambda: len(rec.said) > said_before, self.answer_timeout)
+        if not started:
+            log.info("demo: Saras did not answer, going on")
+            return
+        await wait_until(lambda: not self._saras_busy(), 60)
+        await asyncio.sleep(0.8)
+
+    async def wait_for_you(self, heard_before: int) -> None:
+        rec = self.attend.record
+        others = {a.name for a in self.script.actors}
+
+        def you_spoke() -> bool:
+            return any(u.speaker not in others and not self.attend.attendant.is_self(u.speaker)
+                       for u in rec.transcript[heard_before:])
+        if not await wait_until(you_spoke, 30):
+            log.info("demo: did not hear you, going on")
+        await asyncio.sleep(1.0)
+
+    async def run(self) -> None:
+        for i, ln in enumerate(self.script.lines):
+            said_before, heard_before = len(self.attend.record.said), len(self.attend.record.transcript)
+            if ln.who == "you":
+                print(f"\n>>> YOUR LINE, say it now: \"{ln.text}\"\n", flush=True)
+                await self.wait_for_you(heard_before)
+            else:
+                print(f"  {ln.who}: {ln.text}", flush=True)
+                handle = await self.actors[ln.who].speak(self.script.voices[str(i)])
+                await handle.wait()
+            if ln.wait_for_saras:
+                await self.wait_for_saras(said_before)
+            else:
+                await asyncio.sleep(ln.pause_s)
+
+
+async def run_demo(settings: Settings, url: str, script_path: Path, update_path: Path, guest: bool = True) -> int:
+    from .cli import attend_url
+    from .meet import GoogleMeetAdapter
+
+    script = load_script(script_path, settings.owner.name)
+    print(f"Preparing the teammates' voices ({len(script.actors)} teammates, {len(script.lines)} lines)...")
+    await render_voices(script)
+
+    actors: dict[str, GoogleMeetAdapter] = {}
+    for i, a in enumerate(script.actors):
+        ad = GoogleMeetAdapter(actor_settings(settings, i))
+        ad.bot_name = a.name
+        actors[a.name] = ad
+
+    started: asyncio.Future = asyncio.get_running_loop().create_future()
+
+    def on_start(att) -> None:
+        if not started.done():
+            started.set_result(att)
+
+    mode = JoinMode.GUEST if guest else JoinMode.SIGNED_IN
+    saras = asyncio.create_task(attend_url(settings, url, mode, update_path, False, title=script.title,
+                                           on_start=on_start, speak_anyway=True))
+    attend = await started
+    try:
+        print("Saras is joining. Teammates are joining as guests: click Admit for each of them in Meet.")
+        for ad in actors.values():
+            await ad.join(url, JoinMode.GUEST)
+        await wait_until(lambda: attend.session.joined.is_set(), settings.join_timeout_seconds, 0.5)
+        if not await wait_until(lambda: all(ad.last_status is Status.JOINED for ad in actors.values()), 300, 0.5):
+            raise DemoError("Not every teammate was admitted within 5 minutes.")
+        print("Everyone is in. Waiting for Saras to introduce itself and voice its answers...")
+        await wait_until(lambda: attend.attendant._intro_spoken and not attend.attendant._speaking, 60)
+        if attend._prefetch_task is not None:
+            await wait_until(lambda: attend._prefetch_task.done(), 90)
+        await asyncio.sleep(1.0)
+        print("Starting the standup.\n")
+        await Director(script, actors, attend, settings.owner.name).run()
+        print("\nScript finished. Teammates are leaving; Saras leaves and sends the briefing.")
+    finally:
+        for ad in actors.values():
+            try:
+                await ad.leave()
+            except Exception as e:  # never stop Saras from leaving
+                log.warning("demo: a teammate could not leave: %s", e)
+            await ad.client.close()
+        if not attend.session.closed.is_set():
+            await attend.session.close("demo over")
+    await saras
+    return 0
+
+
+def main_demo(settings: Settings, args) -> int:
+    try:
+        return asyncio.run(run_demo(settings, args.url, args.script, args.update, guest=args.guest))
+    except DemoError as e:
+        print(f"saras demo: {e}", file=sys.stderr)
+        return 1

@@ -154,3 +154,6 @@ MIT, see `LICENSE`.
 | 7 | Review page and voice setup | 2. Daily use | 15 |
 | 8 | Evals | 2. Daily use | 15 |
 | 9 | Local install and setup | 2. Daily use | 10 |
+
+
+**Demo:** `saras demo <meet-link>` runs a scripted 1-2 minute standup with pretend teammates and Saras answering for real. See [docs/demo.md](docs/demo.md).

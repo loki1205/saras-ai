@@ -60,6 +60,7 @@ class GoogleMeetAdapter(MeetingAdapter):
         audio: RealtimeAudioServer | None = None,
     ):
         self.settings = settings
+        self.bot_name: str | None = None  # the name shown in the meeting; default "Saras (<owner>'s AI assistant)"
         self.client = client or AttendeeClient(settings.attendee_base_url, settings.require_api_key())
         self.audio = audio or RealtimeAudioServer(resolve_bind_host(settings.realtime_host), settings.realtime_port)
         self._status: EventBus[StatusEvent] = EventBus()
@@ -160,7 +161,7 @@ class GoogleMeetAdapter(MeetingAdapter):
         ws_url = f"{s.realtime_public_url}{self.audio.path}"
         payload = {
             "meeting_url": self.url,
-            "bot_name": s.owner.bot_display_name,
+            "bot_name": self.bot_name or s.owner.bot_display_name,
             "websocket_settings": {"audio": {"url": ws_url, "sample_rate": 16000}},
             "transcription_settings": {"meeting_closed_captions": {"google_meet_language": s.caption_language}},
             "google_meet_settings": {

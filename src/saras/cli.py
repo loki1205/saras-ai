@@ -142,6 +142,12 @@ def build_parser() -> argparse.ArgumentParser:
     a.add_argument("--speak-anyway", action="store_true",
                    help="for testing: Saras speaks even though you are in the meeting (normally it only takes notes)")
 
+    dm = sub.add_parser("demo", help="a scripted 1-2 minute standup: pretend teammates join as bots and Saras answers for real")
+    dm.add_argument("url")
+    dm.add_argument("--script", type=Path, default=Path("demo/standup.toml"), help="the script (default: demo/standup.toml)")
+    dm.add_argument("--update", type=Path, default=Path("update.md"), help="the update Saras gives (default: update.md)")
+    dm.add_argument("--signed-in", dest="guest", action="store_false", help="Saras joins signed in instead of as a guest")
+
     ch = sub.add_parser("chat", help="type lines of a pretend standup and see Saras's answers (Gemini only: no meeting, GPU or voice)")
     ch.add_argument("--update", type=Path, default=Path("update.md"), help="the update to use (default: update.md)")
 
@@ -686,6 +692,10 @@ def _main(argv: list[str] | None = None) -> int:
         settings.require_api_key()
         if args.command == "attend":
             return asyncio.run(_attend(settings, args))
+        if args.command == "demo":
+            from .demo import main_demo
+
+            return main_demo(settings, args)
         if args.command == "echo-call":
             return asyncio.run(_echo_call(settings, args))
         mode = JoinMode.GUEST if args.guest else JoinMode.SIGNED_IN

@@ -1,0 +1,59 @@
+# A 1-2 minute scripted standup for showing Saras off: `saras demo <meet-link>`.
+# Teammates are extra bots that say these lines; Saras answers for real from update.md, your notes and Gemini.
+# {owner} becomes your name. Lines with who = "you" are printed in the terminal for you to say in the call.
+# Voices (macOS): Veena and Rishi are Indian English. Missing ones fall back to the default voice; add them in
+# System Settings > Accessibility > Spoken Content > System Voice > Manage Voices.
+
+title = "Saras demo standup"
+
+[[actor]]
+name = "Priya"
+say_voice = "Veena"
+kokoro_voice = "af_heart"
+
+[[actor]]
+name = "Arjun"
+say_voice = "Rishi"
+kokoro_voice = "am_michael"
+
+[[line]]
+who = "Priya"
+say = "Good morning everyone, let's do a quick standup. Arjun, you go first."
+
+[[line]]
+who = "Arjun"
+say = "Morning! Yesterday I finished the payment retry logic. Today I'm writing tests for it. No blockers."
+
+[[line]]
+who = "you"
+say = "Hi everyone. I'm in another meeting, so Saras will give my update today."
+
+[[line]]
+who = "Priya"
+say = "Thanks Arjun. Saras, what's {owner}'s update?"
+wait_for_saras = true
+
+[[line]]
+who = "Arjun"
+say = "Is anything blocking {owner}?"
+wait_for_saras = true
+
+[[line]]
+who = "Priya"
+say = "Saras, what is {owner} working on today, exactly?"
+wait_for_saras = true
+
+[[line]]
+who = "Priya"
+say = "Can {owner} finish the API docs by Friday?"
+wait_for_saras = true
+
+[[line]]
+who = "Arjun"
+say = "Saras, how did the login fix go?"
+wait_for_saras = true
+
+[[line]]
+who = "Priya"
+say = "Great, thanks Saras. That's everyone. Have a good day, all!"
+pause_s = 2.0
