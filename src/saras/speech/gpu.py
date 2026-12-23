@@ -37,7 +37,7 @@ class CliResult:
 def run_modal_cli(args: list[str], env: dict[str, str]) -> CliResult:
     """Run the `modal` command line. Replaced by a fake in tests."""
     try:
-        p = subprocess.run([sys.executable, "-m", "modal", *args], env={**os.environ, **env},
+        p = subprocess.run([sys.executable, "-m", "modal", *args], env={**os.environ, **env}, stdin=subprocess.DEVNULL,
                            capture_output=True, text=True, timeout=1800)
     except FileNotFoundError as e:  # pragma: no cover
         raise ModalError("Python could not start Modal.") from e
@@ -188,7 +188,7 @@ async def _wait_ready(s: Settings, url: str) -> None:
 
 async def cool(s: Settings, cli: Callable[[list[str], dict[str, str]], CliResult] = run_modal_cli) -> None:
     """Stop the container at once."""
-    res = await asyncio.to_thread(cli, ["app", "stop", APP_NAME], modal_env(s))
+    res = await asyncio.to_thread(cli, ["app", "stop", APP_NAME, "--yes"], modal_env(s))
     UsageLog.for_settings(s).end()  # record the end even if Modal says it was already stopped
     if res.code != 0 and "not found" not in res.output.lower():
         raise ModalError("modal app stop failed:\n" + redact(res.output.strip()[-1500:], s.secrets))

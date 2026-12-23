@@ -268,7 +268,7 @@ async def test_cool_stops_app_at_once_and_ends_session(gpu_settings):
     u.start(time.time() - 600)
     calls = []
     await gpu.cool(gpu_settings, lambda a, e: calls.append(a) or gpu.CliResult(0, ""))
-    assert calls == [["app", "stop", "saras-speech"]]
+    assert calls == [["app", "stop", "saras-speech", "--yes"]]
     # ended explicitly ~10 minutes in, not "idle 5 minutes after last activity"
     assert 0.15 < u.month_usage().hours < 0.2
 
