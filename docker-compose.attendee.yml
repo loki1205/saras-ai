@@ -5,8 +5,8 @@ x-attendee: &attendee
   build:
     context: https://github.com/attendee-labs/attendee.git#v1.115.3
   image: saras-attendee:1.115.3
-  # Attendee's Chrome bot is built for Intel/AMD; on Apple Silicon Docker runs it under emulation (turn on Rosetta in Docker Desktop).
-  platform: linux/amd64
+  # No `platform:` here on purpose: Attendee's Dockerfile already builds for Intel/AMD, and naming the platform makes
+  # Docker Desktop on Apple Silicon refuse the locally built image. The "platform does not match" notice there is harmless.
   env_file:
     # Optional at load time, so `docker compose` commands (including the one that creates it) work before it exists.
     - path: .env.attendee
