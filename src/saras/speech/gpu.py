@@ -119,7 +119,7 @@ async def check_health(s: Settings, ws_url: str, timeout: float = 900, get=None)
     url = health_url(ws_url)
     loop = asyncio.get_running_loop()
     deadline = loop.time() + timeout
-    log.info("waiting for the GPU container to load the models (2-5 minutes on a cold start)")
+    log.info("waiting for the GPU container at %s to load the models (2-5 minutes on a cold start)", url)
     while True:
         try:
             status, text = await get(url, {SECRET_HEADER: s.speech_secret})
@@ -140,7 +140,7 @@ async def check_health(s: Settings, ws_url: str, timeout: float = 900, get=None)
             raise ModalError(f"The speech app did not become ready in {int(timeout)} s (last answer: HTTP {status}: "
                              f"{redact(text[:300], s.secrets)}). Run `saras cool`, then try again.")
         if status == 404:
-            log.info("speech app still starting (HTTP 404: an older version without /health may be running)")
+            log.info("speech app answered HTTP 404 at %s: %s", url, text[:150].strip())
         else:
             log.info("speech app not ready yet (%s), retrying", f"HTTP {status}: {text[:150]}" if status else text[:150])
         await asyncio.sleep(5)
