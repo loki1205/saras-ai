@@ -4,6 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import smtplib
+
+# Named outright: otherwise smtplib looks up this computer's full network name before every
+# connection, which can stall for many seconds on macOS. Mail servers accept any name here.
+EHLO_NAME = "localhost"
 import ssl
 import time
 from collections.abc import Awaitable, Callable
@@ -50,9 +54,9 @@ def send_once(settings: Settings, saved: Saved) -> None:
 def deliver_message(settings: Settings, msg: EmailMessage) -> None:
     try:
         if settings.smtp_port == 465:
-            smtp = smtplib.SMTP_SSL(settings.smtp_host, settings.smtp_port, timeout=30, context=ssl.create_default_context())
+            smtp = smtplib.SMTP_SSL(settings.smtp_host, settings.smtp_port, local_hostname=EHLO_NAME, timeout=30, context=ssl.create_default_context())
         else:
-            smtp = smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=30)
+            smtp = smtplib.SMTP(settings.smtp_host, settings.smtp_port, local_hostname=EHLO_NAME, timeout=30)
         with smtp:
             if settings.smtp_port == 587:
                 smtp.starttls(context=ssl.create_default_context())

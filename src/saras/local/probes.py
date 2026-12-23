@@ -9,6 +9,10 @@ import os
 import platform as _platform
 import shutil
 import smtplib
+
+# Named outright: otherwise smtplib looks up this computer's full network name before every
+# connection, which can stall for many seconds on macOS. Mail servers accept any name here.
+EHLO_NAME = "localhost"
 import ssl
 import subprocess
 import sys
@@ -76,9 +80,9 @@ class Probes:
         def go():
             try:
                 if port == 465:
-                    smtp = smtplib.SMTP_SSL(host, port, timeout=20, context=ssl.create_default_context())
+                    smtp = smtplib.SMTP_SSL(host, port, local_hostname=EHLO_NAME, timeout=20, context=ssl.create_default_context())
                 else:
-                    smtp = smtplib.SMTP(host, port, timeout=20)
+                    smtp = smtplib.SMTP(host, port, local_hostname=EHLO_NAME, timeout=20)
                 with smtp:
                     if port == 587:
                         smtp.starttls(context=ssl.create_default_context())
