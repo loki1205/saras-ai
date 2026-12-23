@@ -33,6 +33,13 @@ def _download_models() -> None:
     from chatterbox.tts_turbo import ChatterboxTurboTTS
     from faster_whisper import WhisperModel
 
+    import perth
+
+    # Chatterbox watermarks every line it speaks with perth. perth swallows its own import errors and leaves
+    # this as None (it needs pkg_resources, gone from setuptools 81), which only surfaced later as
+    # "'NoneType' object is not callable". Fail here with the reason instead.
+    if perth.PerthImplicitWatermarker is None:
+        raise RuntimeError("perth's watermarker could not be imported (is setuptools<81 installed in the image?)")
     WhisperModel(WHISPER_MODEL, device="cpu", compute_type="int8")
     ChatterboxTurboTTS.from_pretrained(device="cpu")
 
@@ -40,7 +47,8 @@ def _download_models() -> None:
 image = (
     modal.Image.debian_slim(python_version="3.12")
     .apt_install("ffmpeg", "libsndfile1")
-    .pip_install("faster-whisper>=1.1", "chatterbox-tts", "fastapi[standard]", "numpy", "torchaudio")
+    # setuptools<81: perth (Chatterbox's watermarker) imports pkg_resources, removed in setuptools 81
+    .pip_install("faster-whisper>=1.1", "chatterbox-tts", "fastapi[standard]", "numpy", "torchaudio", "setuptools<81")
     .run_function(_download_models)
     .add_local_python_source("saras")
 )
