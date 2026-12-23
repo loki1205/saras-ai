@@ -142,6 +142,9 @@ def build_parser() -> argparse.ArgumentParser:
     a.add_argument("--speak-anyway", action="store_true",
                    help="for testing: Saras speaks even though you are in the meeting (normally it only takes notes)")
 
+    ch = sub.add_parser("chat", help="type lines of a pretend standup and see Saras's answers (Gemini only: no meeting, GPU or voice)")
+    ch.add_argument("--update", type=Path, default=Path("update.md"), help="the update to use (default: update.md)")
+
     rp = sub.add_parser("repos", help="the GitHub repos Saras may read (nothing else is ever read)")
     rsub = rp.add_subparsers(dest="repos_command", required=True)
     for name in ("add", "remove"):
@@ -283,6 +286,33 @@ async def _attend(settings: Settings, args) -> int:
           f"was interrupted {record.interruptions} times. Cost ~${record.cost.get('usd', 0):.4f}"
           + (f", median reply latency {lat[len(lat) // 2]:.2f}s" if lat else "") + f".\nRecord: {attend.record_path}")
     return 1 if attend.session.failure else 0
+
+
+async def _chat(settings: Settings, args) -> int:
+    from .brain.llm import GeminiLLM
+    from .brain.textchat import run_chat
+    from .work.prepare import work_context
+    from .work.update import spoken_update
+
+    store, reader = _work_sources(settings)
+    try:
+        context = await work_context(settings, reader, store)
+    finally:
+        store.close()
+        await _close_reader(reader)
+
+    async def read_line():
+        try:
+            return await asyncio.to_thread(input, "> ")
+        except EOFError:
+            return None
+
+    llm = GeminiLLM(settings.require_gemini_key(), settings.gemini_model, fallback_model=settings.gemini_fallback_model)
+    try:
+        await run_chat(settings, llm, spoken_update(args.update), context, read_line, print)
+    finally:
+        await llm.close()
+    return 0
 
 
 async def _send_briefing(settings: Settings, record_path: Path | None) -> None:
@@ -647,6 +677,8 @@ def _main(argv: list[str] | None = None) -> int:
             return 0
         if args.command == "daemon":
             return asyncio.run(_daemon(settings, args))
+        if args.command == "chat":  # no meeting: Attendee is not needed
+            return asyncio.run(_chat(settings, args))
         settings.require_api_key()
         if args.command == "attend":
             return asyncio.run(_attend(settings, args))
