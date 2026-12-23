@@ -18,7 +18,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "pytest-asyncio>=0.23", "httpx>=0.27"]
+dev = ["pytest>=8", "pytest-asyncio>=0.23", "httpx>=0.27", "pytest-timeout>=2.3"]
 # Laptop mode (`--local`): faster-whisper small, Silero VAD and Kokoro. Heavy; not needed for tests.
 local = ["faster-whisper>=1.1", "silero-vad>=5", "kokoro>=0.9", "soundfile"]
 # Talking to Modal: deploy the app, upload the voice sample
@@ -32,6 +32,8 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+# No single test may hang the suite (a hang on Windows once held CI for 20 minutes)
+timeout = 60
 testpaths = ["tests"]
 pythonpath = ["."]
 markers = ["live: needs a real Meet call, Modal or other keys (skipped when they are missing)"]

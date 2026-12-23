@@ -54,6 +54,7 @@ class Attendant:
         self.gap_s, self.pause_s, self.pause_timeout_s, self.interrupt_s = gap_s, pause_s, pause_timeout_s, interrupt_s
         self.update_given = False
         self.introduced = False
+        self._intro_spoken = False
         self.paused = False  # the owner paused Saras: no speech, nothing recorded
         self.on_control = on_control  # (request, speaker): a spoken request to pause, resume, stop notes or leave
         self.notes_stopped = False
@@ -186,6 +187,11 @@ class Attendant:
         if await self._wait_pause(asyncio.get_running_loop().time(), 3 * self.pause_timeout_s):
             await self._speak(introduction(self.owner), "introduction")
 
+    def _needs_intro_first(self, kind: str) -> bool:
+        """Saras always says who it is before anything else, even when a reply is ready before the
+        introduction's pause comes (seen on Windows, whose coarser timers let a reply win the race)."""
+        return kind != "introduction" and self.introduced and not self._intro_spoken
+
     async def _respond(self, u: Utterance, ended_at: float) -> None:
         if self.cost.capped:
             self.record.cost_cap_reached = True
@@ -272,28 +278,41 @@ class Attendant:
         async with self._lock:
             if self.notetaker or self.paused:  # a hard stop, whatever got us here
                 return
-            loop = asyncio.get_running_loop()
-            first: list[float] = []
-            self._speak_clock = self.clock()
-            self._since.clear()
-            self._stop_asked = False
-            self._speaking = True
-            said = Said(text, kind, reason, at=self._speak_clock)
-            self.record.said.append(said)
-            handle: Handle | None = None
-            try:
-                handle = self._handle = await self.say(text, lambda: first.append(loop.time()))
-                if self._stop_asked:
-                    handle.stop()
-                await handle.wait()
-            except asyncio.CancelledError:
-                if handle is not None:
-                    handle.stop()
-                said.interrupted = True
-                raise
-            finally:
-                self._speaking = False
-                self._handle = None
-            said.interrupted = handle.stopped
-            if first and ended_at is not None:
-                said.latency_s = round(first[0] - ended_at, 3)
+            if kind == "introduction":
+                if self._intro_spoken:
+                    return
+                self._intro_spoken = True
+            elif self._needs_intro_first(kind):
+                self._intro_spoken = True
+                await self._say_locked(introduction(self.owner), "introduction", "", None)
+                if self.notetaker or self.paused or self._stop_asked:
+                    return
+            await self._say_locked(text, kind, reason, ended_at)
+
+    async def _say_locked(self, text: str, kind: str, reason: str, ended_at: float | None) -> None:
+        """Speak one line. The caller holds self._lock."""
+        loop = asyncio.get_running_loop()
+        first: list[float] = []
+        self._speak_clock = self.clock()
+        self._since.clear()
+        self._stop_asked = False
+        self._speaking = True
+        said = Said(text, kind, reason, at=self._speak_clock)
+        self.record.said.append(said)
+        handle: Handle | None = None
+        try:
+            handle = self._handle = await self.say(text, lambda: first.append(loop.time()))
+            if self._stop_asked:
+                handle.stop()
+            await handle.wait()
+        except asyncio.CancelledError:
+            if handle is not None:
+                handle.stop()
+            said.interrupted = True
+            raise
+        finally:
+            self._speaking = False
+            self._handle = None
+        said.interrupted = handle.stopped
+        if first and ended_at is not None:
+            said.latency_s = round(first[0] - ended_at, 3)

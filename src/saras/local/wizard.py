@@ -85,7 +85,7 @@ def progress_file(settings: Settings) -> Path:
 
 def load_progress(settings: Settings) -> dict:
     try:
-        d = json.loads(progress_file(settings).read_text())
+        d = json.loads(progress_file(settings).read_text(encoding="utf-8"))
         return {"done": list(d.get("done", [])), "skipped": list(d.get("skipped", []))}
     except (OSError, ValueError):
         return {"done": [], "skipped": []}
@@ -94,7 +94,7 @@ def load_progress(settings: Settings) -> dict:
 def save_progress(settings: Settings, p: dict) -> None:
     f = progress_file(settings)
     f.parent.mkdir(parents=True, exist_ok=True)
-    f.write_text(json.dumps(p))
+    f.write_text(json.dumps(p), encoding="utf-8")
 
 
 class Wizard:

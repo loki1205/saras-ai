@@ -25,7 +25,7 @@ def _header(line: str) -> str | None:
 
 def set_value(path: Path, section: str | None, key: str, value) -> None:
     """`section` is the table name (`brain`) or None for a top-level key. Never leaves an invalid file behind."""
-    original = path.read_text()
+    original = path.read_text(encoding="utf-8")
     lines = original.splitlines()
     new = f"{key} = {literal(value)}"
     here: str | None = None
@@ -50,11 +50,11 @@ def set_value(path: Path, section: str | None, key: str, value) -> None:
                 lines += ["", f"[{section}]", new]
             else:
                 lines.insert(at + 1, new)
-    path.write_text("\n".join(lines) + "\n")
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     try:
-        tomllib.loads(path.read_text())
+        tomllib.loads(path.read_text(encoding="utf-8"))
     except tomllib.TOMLDecodeError:
-        path.write_text(original)
+        path.write_text(original, encoding="utf-8")
         raise ValueError(f"{key} could not be written to {path.name}") from None
 
 

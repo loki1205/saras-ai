@@ -48,7 +48,7 @@ class UsageLog:
 
     def _write(self, event: str, ts: float | None) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        with self.path.open("a") as f:
+        with self.path.open("a", encoding="utf-8") as f:
             f.write(json.dumps({"event": event, "ts": time.time() if ts is None else ts}) + "\n")
 
     def start(self, ts: float | None = None) -> None:
@@ -64,7 +64,7 @@ class UsageLog:
         if not self.path.is_file():
             return []
         out = []
-        for line in self.path.read_text().splitlines():
+        for line in self.path.read_text(encoding="utf-8").splitlines():
             try:
                 out.append(json.loads(line))
             except json.JSONDecodeError:

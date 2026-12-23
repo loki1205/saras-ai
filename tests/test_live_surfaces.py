@@ -90,7 +90,7 @@ async def test_runner_sends_the_email_after_preparing(settings, monkeypatch, tmp
     from saras.work.prepare import Prepared
 
     async def fake_prepare(m, force):
-        s.update_path.write_text("Yesterday: fixed login.\n")
+        s.update_path.write_text("Yesterday: fixed login.\n", encoding="utf-8")
         return Prepared(s.update_path, "x", True)
 
     monkeypatch.setattr(r, "_prepare", fake_prepare)

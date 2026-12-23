@@ -58,7 +58,7 @@ def previous_run(reports_dir: Path, run: RunResult) -> dict | None:
         if f.stem.split("-" + run.mode)[0] >= stamp(run):
             continue
         try:
-            best = json.loads(f.read_text())
+            best = json.loads(f.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             continue
     return best
@@ -146,7 +146,7 @@ def write_report(run: RunResult, reports_dir: Path) -> tuple[Path, Path, Path]:
     prev = previous_run(reports_dir, run)
     base = reports_dir / f"{stamp(run)}-{run.mode}"
     md = markdown(run, prev)
-    base.with_suffix(".json").write_text(json.dumps(run.to_dict(), indent=2, ensure_ascii=False))
-    base.with_suffix(".md").write_text(md)
-    base.with_suffix(".html").write_text(to_html(md))
+    base.with_suffix(".json").write_text(json.dumps(run.to_dict(), indent=2, ensure_ascii=False), encoding="utf-8")
+    base.with_suffix(".md").write_text(md, encoding="utf-8")
+    base.with_suffix(".html").write_text(to_html(md), encoding="utf-8")
     return base.with_suffix(".md"), base.with_suffix(".html"), base.with_suffix(".json")

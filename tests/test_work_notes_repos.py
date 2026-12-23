@@ -45,11 +45,11 @@ TOML = '[owner]\nname = "Ada"\n\n[brain]\nmodel = "m"  # keep\n'
 
 def test_repos_add_remove_list_keeps_rest_of_config(tmp_path):
     p = tmp_path / "saras.toml"
-    p.write_text(TOML)
+    p.write_text(TOML, encoding="utf-8")
     assert add_repo(p, "acme/api") == ["acme/api"]
     assert add_repo(p, "https://github.com/acme/web.git") == ["acme/api", "acme/web"]
     assert add_repo(p, "ACME/api") == ["acme/api", "acme/web"]  # no duplicates
-    assert 'model = "m"  # keep' in p.read_text()
+    assert 'model = "m"  # keep' in p.read_text(encoding="utf-8")
     assert remove_repo(p, "acme/api") == ["acme/web"]
     assert read_repos(p) == ["acme/web"]
     with pytest.raises(ValueError):
@@ -60,19 +60,19 @@ def test_repos_add_remove_list_keeps_rest_of_config(tmp_path):
 
 def test_repos_replace_existing_multiline_array(tmp_path):
     p = tmp_path / "saras.toml"
-    p.write_text('[owner]\nname = "Ada"\n[github]\nrepos = [\n  "a/b", # x\n  "c/d",\n]\nuser = "ada"\n')
+    p.write_text('[owner]\nname = "Ada"\n[github]\nrepos = [\n  "a/b", # x\n  "c/d",\n]\nuser = "ada"\n', encoding="utf-8")
     add_repo(p, "e/f")
     assert read_repos(p) == ["a/b", "c/d", "e/f"]
-    assert 'user = "ada"' in p.read_text()
+    assert 'user = "ada"' in p.read_text(encoding="utf-8")
 
 
 def test_settings_load_work_options(tmp_path):
     p = tmp_path / "saras.toml"
-    p.write_text(TOML + '[github]\nrepos = ["acme/api"]\nuser = "ada-e"\n[work]\nworking_days = ["mon", "tue", "thu"]\n')
+    p.write_text(TOML + '[github]\nrepos = ["acme/api"]\nuser = "ada-e"\n[work]\nworking_days = ["mon", "tue", "thu"]\n', encoding="utf-8")
     s = load_settings(p, env={"SARAS_GITHUB_TOKEN": "ghp_secret"}, env_file=tmp_path / "none")
     assert s.github_repos == ("acme/api",) and s.github_user == "ada-e" and s.working_days == (0, 1, 3)
     assert "ghp_secret" in s.secrets and "ghp_secret" not in repr(s)
-    p.write_text(TOML + '[work]\nworking_days = ["funday"]\n')
+    p.write_text(TOML + '[work]\nworking_days = ["funday"]\n', encoding="utf-8")
     with pytest.raises(ConfigError):
         load_settings(p, env={}, env_file=tmp_path / "none")
 

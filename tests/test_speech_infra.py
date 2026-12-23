@@ -248,14 +248,14 @@ def test_usage_command_and_idle_config(gpu_settings):
 def test_modal_app_scales_down_after_five_minutes():
     # the app file cannot be imported without Modal; check the configuration it is written with
     from pathlib import Path
-    src = (Path(gpu.__file__).parent / "modal_app.py").read_text()
+    src = (Path(gpu.__file__).parent / "modal_app.py").read_text(encoding="utf-8")
     assert 'SARAS_GPU_IDLE_SECONDS", "300"' in src and "scaledown_window=IDLE" in src and "min_containers=0" in src
 
 
 # ---- config and CLI -------------------------------------------------------------------------
 def test_speech_settings_from_config_and_env(tmp_path):
     cfg = tmp_path / "saras.toml"
-    cfg.write_text('[owner]\nname = "Ada"\n[speech]\ngpu = "L4"\nmonthly_limit_usd = 10\nmodal_url = "wss://x/ws"\n')
+    cfg.write_text('[owner]\nname = "Ada"\n[speech]\ngpu = "L4"\nmonthly_limit_usd = 10\nmodal_url = "wss://x/ws"\n', encoding="utf-8")
     s = load_settings(cfg, env={"SARAS_SPEECH_SECRET": "abc", "MODAL_TOKEN_SECRET": "tok"}, env_file=tmp_path / "none")
     assert (s.gpu, s.monthly_limit_usd, s.modal_url, s.speech_secret) == ("L4", 10.0, "wss://x/ws", "abc")
     assert "abc" in s.secrets and "tok" in s.secrets and "abc" not in repr(s)
@@ -263,7 +263,7 @@ def test_speech_settings_from_config_and_env(tmp_path):
 
 def test_cli_usage_and_warm_refusal(tmp_path, monkeypatch, capsys):
     cfg = tmp_path / "saras.toml"
-    cfg.write_text('[owner]\nname = "Ada"\n[speech]\nmonthly_limit_usd = 1\ngpu_hourly_usd = 1\n')
+    cfg.write_text('[owner]\nname = "Ada"\n[speech]\nmonthly_limit_usd = 1\ngpu_hourly_usd = 1\n', encoding="utf-8")
     monkeypatch.setenv("SARAS_STATE_DIR", str(tmp_path / "st"))
     monkeypatch.setenv("SARAS_SPEECH_SECRET", "abc")
     monkeypatch.chdir(tmp_path)
@@ -325,7 +325,7 @@ def test_bad_samples_are_rejected_and_not_stored(tmp_path, samples, message):
 def test_unreadable_files(tmp_path):
     with pytest.raises(VoiceSampleError):
         load_sample(tmp_path / "missing.wav")
-    (tmp_path / "notes.txt").write_text("hi")
+    (tmp_path / "notes.txt").write_text("hi", encoding="utf-8")
     with pytest.raises(VoiceSampleError, match="WAV or MP3"):
         load_sample(tmp_path / "notes.txt")
 

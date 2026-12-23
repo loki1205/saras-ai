@@ -66,7 +66,7 @@ class FakeLive:
 @pytest.fixture
 def env(settings, tmp_path):
     cfg = tmp_path / "saras.toml"
-    cfg.write_text(TOML)
+    cfg.write_text(TOML, encoding="utf-8")
     s = dataclasses.replace(settings, update_path=tmp_path / "update.md", github_repos=("a/b",))
     store = JobStore(":memory:")
     ctx = WebContext(s, store, cfg, clock=lambda: BASE, voice_store=FakeVoiceStore,
@@ -105,8 +105,8 @@ def test_status_and_unbuilt_ui(env):
 def test_the_built_ui_is_served(env, tmp_path):
     client, ctx = env
     (tmp_path / "ui").mkdir()
-    (tmp_path / "ui" / "index.html").write_text("<div id=root>app</div>")
-    (tmp_path / "ui" / "x.js").write_text("console.log(1)")
+    (tmp_path / "ui" / "index.html").write_text("<div id=root>app</div>", encoding="utf-8")
+    (tmp_path / "ui" / "x.js").write_text("console.log(1)", encoding="utf-8")
     ctx.ui_dir = tmp_path / "ui"
     assert "app" in client.get("/").text and "app" in client.get("/update").text
     assert client.get("/x.js").text == "console.log(1)"
@@ -155,7 +155,7 @@ def test_update_edit_cancel_regenerate(env):
     # editing a prepared update keeps the header and counts as edited
     from saras.work.update import render_file
     from datetime import datetime
-    path.write_text(render_file("Original body.", datetime(2026, 1, 5, 9, 0), "2 GitHub items"))
+    path.write_text(render_file("Original body.", datetime(2026, 1, 5, 9, 0), "2 GitHub items"), encoding="utf-8")
     d = client.get("/api/update").json()
     assert d["edited"] is False and d["sources"] == "2 GitHub items" and d["prepared"].startswith("2026-01-05")
     d = client.put("/api/update", json={"text": "My words."}).json()
@@ -170,7 +170,7 @@ def test_update_edit_cancel_regenerate(env):
     assert client.post("/api/update/regenerate").status_code == 409  # no Gemini here
 
     async def regen():
-        path.write_text("Fresh body.\n")
+        path.write_text("Fresh body.\n", encoding="utf-8")
     ctx.regenerate = regen
     client.post("/api/update/cancel")
     d = client.post("/api/update/regenerate").json()
@@ -265,7 +265,7 @@ def test_settings_read_and_write(env):
     assert client.put("/api/settings", json={"display_names": [" "]}).status_code == 400
     assert client.put("/api/settings", json={"repos": ["not a repo"]}).status_code == 400
     assert client.put("/api/settings", json={"gemini_cost_cap_usd": "lots"}).status_code == 400
-    assert "[owner]" in ctx.config_path.read_text()
+    assert "[owner]" in ctx.config_path.read_text(encoding="utf-8")
 
 
 def test_the_react_app_is_part_of_the_repo_and_builds_into_the_folder_the_server_reads():
@@ -275,8 +275,8 @@ def test_the_react_app_is_part_of_the_repo_and_builds_into_the_folder_the_server
     assert UI_DIR == root / "dist"
     pages = {p.stem for p in (root / "src" / "pages").glob("*.jsx")}
     assert pages == {"Upcoming", "Live", "Update", "Notes", "Voice", "Briefings", "Settings"}
-    assert "viewport" in (root / "index.html").read_text()  # phone-sized layout
-    assert "@media" in (root / "src" / "style.css").read_text() and "minmax(140px" in (root / "src" / "style.css").read_text()
+    assert "viewport" in (root / "index.html").read_text(encoding="utf-8")  # phone-sized layout
+    assert "@media" in (root / "src" / "style.css").read_text(encoding="utf-8") and "minmax(140px" in (root / "src" / "style.css").read_text(encoding="utf-8")
 
 
 def test_a_browser_recording_at_48k_passes_the_check(env):

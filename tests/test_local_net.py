@@ -25,5 +25,5 @@ def test_default_setting_never_exposes_the_network(owner):
 
 def test_host_setting_read_from_toml(tmp_path):
     p = tmp_path / "saras.toml"
-    p.write_text('[owner]\nname = "A"\n[realtime]\nhost = "127.0.0.1"\n')
+    p.write_text('[owner]\nname = "A"\n[realtime]\nhost = "127.0.0.1"\n', encoding="utf-8")
     assert load_settings(p, env={}, env_file=tmp_path / "none").realtime_host == "127.0.0.1"

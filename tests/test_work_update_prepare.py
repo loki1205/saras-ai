@@ -122,7 +122,7 @@ def test_number_stripping_and_word_limit():
 async def test_edited_update_is_kept_and_spoken(cfg, store):
     p = await prepare(cfg, None, store, llm_says(), now=MON, path=cfg.update_path)
     assert not is_edited(p.path)
-    p.path.write_text(p.path.read_text().replace("continuing the CI cache", "swimming in the CI cache"))
+    p.path.write_text(p.path.read_text().replace("continuing the CI cache", "swimming in the CI cache"), encoding="utf-8")
     assert is_edited(p.path)
     llm = llm_says(today="SOMETHING ELSE")
     again = await prepare(cfg, None, store, llm, now=MON + timedelta(hours=1), path=cfg.update_path)
@@ -134,15 +134,15 @@ async def test_edited_update_is_kept_and_spoken(cfg, store):
 
 async def test_old_edited_update_is_backed_up_and_replaced(cfg, store):
     p = await prepare(cfg, None, store, llm_says(), now=MON, path=cfg.update_path)
-    p.path.write_text(p.path.read_text() + "\nmy edit\n")
+    p.path.write_text(p.path.read_text() + "\nmy edit\n", encoding="utf-8")
     again = await prepare(cfg, None, store, llm_says(today="Fresh."), now=TUE, path=cfg.update_path)
     assert again.written and "Fresh." in body(again)
-    assert "my edit" in p.path.with_suffix(".md.bak").read_text()
+    assert "my edit" in p.path.with_suffix(".md.bak").read_text(encoding="utf-8")
 
 
 async def test_handwritten_update_without_header_is_kept(cfg, store):
     cfg.update_path.parent.mkdir(parents=True, exist_ok=True)
-    cfg.update_path.write_text("Finished the login fix. Working on CI today.\n")
+    cfg.update_path.write_text("Finished the login fix. Working on CI today.\n", encoding="utf-8")
     r = await prepare(cfg, None, store, llm_says(), now=MON, path=cfg.update_path)
     assert r.kept_edit and read_update(cfg.update_path) == "Finished the login fix. Working on CI today."
 

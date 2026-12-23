@@ -9,7 +9,7 @@ from pathlib import Path
 def set_env(path: Path, key: str, value: str) -> None:
     if "\n" in value or "\r" in value:
         raise ValueError(f"{key} must be a single line.")
-    lines = path.read_text().splitlines() if path.is_file() else []
+    lines = path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
     new = f"{key}={value}"
     for i, ln in enumerate(lines):
         s = ln.strip()
@@ -21,7 +21,7 @@ def set_env(path: Path, key: str, value: str) -> None:
         lines.append(new)
     tmp = path.with_name(path.name + ".tmp")
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w") as f:
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
     os.replace(tmp, path)
     try:

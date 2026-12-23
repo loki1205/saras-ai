@@ -43,7 +43,7 @@ class ControlServer:
         self.port = site._server.sockets[0].getsockname()[1]
         path = state_file(self.settings)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps({"port": self.port, "token": self.token, "pid": os.getpid(), "url": meeting_url}))
+        path.write_text(json.dumps({"port": self.port, "token": self.token, "pid": os.getpid(), "url": meeting_url}), encoding="utf-8")
         path.chmod(0o600)
 
     async def stop(self) -> None:
@@ -96,7 +96,7 @@ async def call_control(settings: Settings, method: str, path: str, body: dict | 
     sf = state_file(settings)
     if not sf.is_file():
         raise NoCurrentCall("No call in progress (start one with `saras join <meet-url>`).")
-    state = json.loads(sf.read_text())
+    state = json.loads(sf.read_text(encoding="utf-8"))
     try:
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=600)) as http:
             async with http.request(

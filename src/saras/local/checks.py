@@ -251,12 +251,12 @@ def write_heartbeat(settings: Settings, now: float) -> None:
 
     f = heartbeat_file(settings)
     f.parent.mkdir(parents=True, exist_ok=True)
-    f.write_text(json.dumps({"ts": now, "pid": os.getpid()}))
+    f.write_text(json.dumps({"ts": now, "pid": os.getpid()}), encoding="utf-8")
 
 
 def read_heartbeat(settings: Settings) -> float:
     try:
-        return float(json.loads(heartbeat_file(settings).read_text())["ts"])
+        return float(json.loads(heartbeat_file(settings).read_text(encoding="utf-8"))["ts"])
     except (OSError, KeyError, ValueError):
         return 0.0
 

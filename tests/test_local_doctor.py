@@ -18,15 +18,15 @@ pytestmark = pytest.mark.asyncio
 @pytest.fixture
 def full(settings, tmp_path):
     client = tmp_path / "client.json"
-    client.write_text("{}")
+    client.write_text("{}", encoding="utf-8")
     s = dataclasses.replace(
         settings, gemini_api_key="gem-KEY", github_token="ghp-TOKEN", github_repos=("acme/api",),
         gmail_address="saras@example.com", gmail_app_password="app-pass", modal_token_id="ak", modal_token_secret="as",
         speech_secret="sp", google_client_file=str(client), attendee_base_url="http://localhost:8000")
     s.state_dir.mkdir(parents=True)
-    s.google_token_file.write_text("{}")
-    (s.state_dir / "voice.json").write_text("{}")
-    (s.state_dir / "speech.json").write_text(json.dumps({"url": "https://x.modal.run"}))
+    s.google_token_file.write_text("{}", encoding="utf-8")
+    (s.state_dir / "voice.json").write_text("{}", encoding="utf-8")
+    (s.state_dir / "speech.json").write_text(json.dumps({"url": "https://x.modal.run"}), encoding="utf-8")
     s2 = dataclasses.replace(s, owner=dataclasses.replace(s.owner))
     checks.write_heartbeat(s2, time.time())
     return s2

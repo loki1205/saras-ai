@@ -38,7 +38,7 @@ class FakeGoogle:
     def client_file(self, path):
         import json
         path.write_text(json.dumps({"installed": {"client_id": CLIENT_ID, "client_secret": CLIENT_SECRET,
-                                                   "auth_uri": f"{self.url}/auth", "token_uri": f"{self.url}/token"}}))
+                                                   "auth_uri": f"{self.url}/auth", "token_uri": f"{self.url}/token"}}), encoding="utf-8")
         return path
 
     async def _token(self, req: web.Request) -> web.Response:

@@ -200,10 +200,12 @@ async def attend_url(settings: Settings, url: str, mode: JoinMode, update_path: 
     await control.start(url)
     if signals:
         loop = asyncio.get_running_loop()
-        for sig in (signal.SIGINT, signal.SIGTERM):
-            loop.add_signal_handler(sig, lambda: asyncio.ensure_future(attend.session.close("interrupted")))
+        _on_stop(loop, lambda: asyncio.ensure_future(attend.session.close("interrupted")))
     try:
         await attend.run(url, mode)
+    except asyncio.CancelledError:  # Ctrl-C on Windows, or the daemon stopping: still leave the call properly
+        await asyncio.shield(attend.session.close("interrupted"))
+        raise
     finally:
         await control.stop()
         await adapter.client.close()
@@ -407,8 +409,7 @@ async def _daemon(settings: Settings, args) -> int:
     web = await _start_page(settings, store, runner, args)
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
-    for sig in (signal.SIGINT, signal.SIGTERM):
-        loop.add_signal_handler(sig, stop.set)
+    _on_stop(loop, stop.set)
     if web is not None:
         print(f"Your page: http://localhost:{web.port}  (this computer only)")
     print("Saras is running. It reads its calendar every "
@@ -456,8 +457,7 @@ async def _join(settings: Settings, url: str, mode: JoinMode) -> int:
     session = CallSession(adapter, settings, on_caption=lambda c: print(format_caption(c), flush=True))
     control = ControlServer(session, settings)
     loop = asyncio.get_running_loop()
-    for sig in (signal.SIGINT, signal.SIGTERM):
-        loop.add_signal_handler(sig, lambda: asyncio.ensure_future(session.close("interrupted")))
+    _on_stop(loop, lambda: asyncio.ensure_future(session.close("interrupted")))
     try:
         await session.start(url, mode)
         await control.start(url, adapter.bot_id)
@@ -465,6 +465,9 @@ async def _join(settings: Settings, url: str, mode: JoinMode) -> int:
         reason = await session.wait_closed()
         print(f"Left: {reason}")
         return 1 if session.failure else 0
+    except asyncio.CancelledError:  # Ctrl-C on Windows: still leave the call properly
+        await asyncio.shield(session.close("interrupted"))
+        raise
     finally:
         await control.stop()
         await adapter.client.close()
@@ -481,7 +484,35 @@ async def _test_call(settings: Settings, args) -> int:
     return 0
 
 
+def _safe_console() -> None:
+    """Never crash on a character the console can't show (Windows consoles default to cp1252)."""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(errors="replace")
+        except (AttributeError, ValueError):
+            pass
+
+
+def _on_stop(loop: asyncio.AbstractEventLoop, callback) -> None:
+    """Run `callback` on Ctrl-C or SIGTERM. Windows' event loop has no signal handlers:
+    there Ctrl-C cancels the running command instead, and each command leaves its call when cancelled."""
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        try:
+            loop.add_signal_handler(sig, callback)
+        except (NotImplementedError, RuntimeError, ValueError):
+            return
+
+
 def main(argv: list[str] | None = None) -> int:
+    _safe_console()
+    try:
+        return _main(argv)
+    except KeyboardInterrupt:
+        print("Stopped.", file=sys.stderr)
+        return 130
+
+
+def _main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "attendee":
         return _compose("up", "-d") if args.action == "up" else _compose("down")

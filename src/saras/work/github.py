@@ -135,7 +135,7 @@ class GitHubReader:
         if not self.cache_path or not self.cache_path.is_file():
             return None
         try:
-            c = json.loads(self.cache_path.read_text())
+            c = json.loads(self.cache_path.read_text(encoding="utf-8"))
             if c["key"] == key and self.clock() - c["saved"] < CACHE_SECONDS:
                 return [Item(**i) for i in c["items"]]
         except (OSError, ValueError, KeyError, TypeError):
@@ -147,7 +147,7 @@ class GitHubReader:
             return
         try:
             self.cache_path.parent.mkdir(parents=True, exist_ok=True)
-            self.cache_path.write_text(json.dumps({"key": key, "saved": self.clock(), "items": [asdict(i) for i in items]}))
+            self.cache_path.write_text(json.dumps({"key": key, "saved": self.clock(), "items": [asdict(i) for i in items]}), encoding="utf-8")
         except OSError:
             pass
 

@@ -136,5 +136,5 @@ def set_voice(path: Path, store: VoiceStore, marker: Path | None = None) -> Voic
         store.put(tmp)
     if marker is not None:
         marker.parent.mkdir(parents=True, exist_ok=True)
-        marker.write_text(json.dumps({"uploaded_at": time.time(), "seconds": round(report.seconds, 1)}))
+        marker.write_text(json.dumps({"uploaded_at": time.time(), "seconds": round(report.seconds, 1)}), encoding="utf-8")
     return report

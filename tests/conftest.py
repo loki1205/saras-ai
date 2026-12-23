@@ -59,3 +59,28 @@ async def make_adapter(settings, fake):
     for a in made:
         await a.leave()
         await a.client.close()
+
+
+# A stuck async test fails with a traceback after 30 s instead of hanging the run.
+# (pytest-timeout's 60 s limit stays as the last resort; on Windows it kills the whole process.)
+import asyncio as _asyncio
+import functools as _functools
+import inspect as _inspect
+
+ASYNC_TEST_LIMIT_SECONDS = 30
+
+
+def pytest_collection_modifyitems(items):
+    for item in items:
+        fn = getattr(item, "obj", None)
+        if fn is None or not _inspect.iscoroutinefunction(fn) or getattr(fn, "_saras_limited", False):
+            continue
+
+        def limit(fn):
+            @_functools.wraps(fn)
+            async def limited(*args, **kwargs):
+                return await _asyncio.wait_for(fn(*args, **kwargs), ASYNC_TEST_LIMIT_SECONDS)
+            limited._saras_limited = True
+            return limited
+
+        item.obj = limit(fn)

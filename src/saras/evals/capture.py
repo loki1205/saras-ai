@@ -101,5 +101,5 @@ def capture(settings: Settings, ref: str, out_dir: Path = Path("evals/captured")
     out_dir.mkdir(parents=True, exist_ok=True)
     target = out_dir / f"{name}.yml"
     target.write_text("# DRAFT: mark expect: on the points that matter, then move to evals/scenarios/.\n"
-                      + yaml.safe_dump(draft, allow_unicode=True, sort_keys=False, width=100))
+                      + yaml.safe_dump(draft, allow_unicode=True, sort_keys=False, width=100), encoding="utf-8")
     return target

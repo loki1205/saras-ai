@@ -23,7 +23,7 @@ def test_doctor_without_settings_explains_what_to_do(tmp_path, probes, capsys, m
 def test_doctor_runs_with_settings_and_fails_on_missing_keys(tmp_path, probes, capsys, monkeypatch):
     monkeypatch.chdir(tmp_path)
     cfg = tmp_path / "saras.toml"
-    cfg.write_text('[owner]\nname = "Ada"\nemail = "ada@example.com"\n')
+    cfg.write_text('[owner]\nname = "Ada"\nemail = "ada@example.com"\n', encoding="utf-8")
     monkeypatch.setenv("SARAS_STATE_DIR", str(tmp_path / "state"))
     for k in ("GEMINI_API_KEY", "ATTENDEE_API_KEY", "SARAS_GITHUB_TOKEN"):
         monkeypatch.delenv(k, raising=False)

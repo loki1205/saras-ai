@@ -156,7 +156,7 @@ def parse_scenario(data: dict, path: Path | None = None) -> Scenario:
 
 def load_scenario(path: Path) -> Scenario:
     try:
-        data = yaml.safe_load(Path(path).read_text())
+        data = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
     except yaml.YAMLError as e:
         raise ScenarioError(f"{path}: not valid YAML: {e}") from e
     return parse_scenario(data, Path(path))

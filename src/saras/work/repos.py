@@ -23,13 +23,13 @@ def _same(a: str, b: str) -> bool:
 
 
 def read_repos(path: Path) -> list[str]:
-    data = tomllib.loads(path.read_text())
+    data = tomllib.loads(path.read_text(encoding="utf-8"))
     return [str(x) for x in (data.get("github") or {}).get("repos", [])]
 
 
 def write_repos(path: Path, repos: list[str]) -> None:
     """Rewrite only the `repos` line (or add it), leaving the rest of saras.toml as it is."""
-    text = path.read_text()
+    text = path.read_text(encoding="utf-8")
     line = "repos = [" + ", ".join(f'"{r}"' for r in repos) + "]"
     lines = text.splitlines()
     in_github = False
@@ -50,8 +50,8 @@ def write_repos(path: Path, repos: list[str]) -> None:
             lines.insert(k + 1, line)
         else:
             lines += ["", "[github]", line]
-    path.write_text("\n".join(lines) + "\n")
-    tomllib.loads(path.read_text())  # never leave an invalid file behind
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    tomllib.loads(path.read_text(encoding="utf-8"))  # never leave an invalid file behind
 
 
 def config_file(config: str | None, env: dict[str, str] | None = None) -> Path:
