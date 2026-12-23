@@ -16,6 +16,13 @@ from .types import SpeechService, Transcription
 
 
 
+
+def _short(err: Exception) -> str:
+    """What went wrong, in a few words, for the retry line (never includes headers or the secret)."""
+    if isinstance(err, aiohttp.WSServerHandshakeError):
+        return f"HTTP {err.status}"
+    return f"{type(err).__name__}: {str(err)[:120]}"
+
 class SpeechError(RuntimeError):
     pass
 
@@ -57,7 +64,7 @@ class ModalSpeechService(SpeechService):
                     err = e
                 if asyncio.get_running_loop().time() > deadline:
                     raise SpeechError(f"Could not reach the speech server: {err}") from err
-                log.info("speech server not ready yet, retrying")
+                log.info("speech server not ready yet (%s), retrying", _short(err))
                 await asyncio.sleep(2)
             self._reader = asyncio.create_task(self._read(self._ws))
             return self._ws
