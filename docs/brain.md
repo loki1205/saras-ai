@@ -1,6 +1,6 @@
 # The conversation brain (Story 3)
 
-`saras attend <meet-url> [--guest] [--update update.md] [--local]` joins the meeting and takes part.
+`saras attend <meet-url> [--guest] [--update update.md] [--local] [--speak-anyway]` joins the meeting and takes part. `--speak-anyway` is for testing: Saras speaks even when you are in the call (normally it becomes a silent notetaker).
 
 **Flow.** Meeting audio -> VAD and transcription (Story 2) -> speaker from the Meet captions -> the brain -> speech (Story 2) -> meeting audio out (Story 1). After every finished utterance the LLM (Gemini Flash behind the `LLM` interface) answers with one action:
 

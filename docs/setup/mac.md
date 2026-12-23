@@ -175,6 +175,12 @@ Gemini decides when Saras speaks and what it says; GitHub and your notes tell it
     saras attend https://meet.google.com/abc-defg-hij --guest
     ```
 
+    Saras stays silent while **you** are in the call (it only takes notes). Testing it yourself? Add `--speak-anyway` and it speaks even with you there:
+
+    ```bash
+    saras attend https://meet.google.com/abc-defg-hij --guest --speak-anyway
+    ```
+
     Try: "your update?" (using your name), "What about the login fix?", "Is anyone blocked?", "Can you finish this by Friday?", and talking over Saras.
 
 **Check:** Saras introduces itself, gives the update when asked, answers about your work, chimes in about the blocker, **refuses** to promise Friday ("I'll pass that on"), and stops when interrupted. Stop it any time with Ctrl-C, or by saying "Saras, you can leave".

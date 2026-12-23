@@ -130,3 +130,18 @@ async def test_session_say_is_blocked_too(fake, make_adapter, settings):
     h = await s.say(tone(500))
     assert h.stopped and fake.output_pcm() == b""
     await s.close()
+
+
+async def test_speak_anyway_keeps_saras_speaking_with_the_owner_there(fake, make_adapter, tmp_path):
+    fake.audio_script = chunks(tone(1000) + quiet(3000))
+    a = await make_adapter()
+    att = make(a, tmp_path, speak_anyway=True)
+    run = asyncio.create_task(att.run(MEET, JoinMode.SIGNED_IN))
+    await asyncio.wait_for(att.session.joined.wait(), 5)
+    fake.participant("Ada")  # the owner is in the call...
+    fake.participant("Bob")
+    assert await settle(fake, lambda: att.record.said)  # ...and Saras speaks anyway
+    assert att.record.said[0].kind == "introduction" and not a.muted
+    assert not any("just taking notes" in c for c in fake.last_bot.chats)
+    await att.session.close("test over")
+    await asyncio.wait_for(run, 5)

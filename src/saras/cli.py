@@ -139,6 +139,8 @@ def build_parser() -> argparse.ArgumentParser:
     a.add_argument("--guest", action="store_true")
     a.add_argument("--update", type=Path, default=Path("update.md"), help="the update to give (default: update.md)")
     a.add_argument("--local", action="store_true", help="laptop mode: faster-whisper small + Kokoro, no Modal")
+    a.add_argument("--speak-anyway", action="store_true",
+                   help="for testing: Saras speaks even though you are in the meeting (normally it only takes notes)")
 
     rp = sub.add_parser("repos", help="the GitHub repos Saras may read (nothing else is ever read)")
     rsub = rp.add_subparsers(dest="repos_command", required=True)
@@ -229,7 +231,7 @@ async def _echo_call(settings: Settings, args) -> int:
 
 
 async def attend_url(settings: Settings, url: str, mode: JoinMode, update_path: Path, local: bool, title: str = "",
-                     signals: bool = True, on_start=None, force_notetaker: bool = False):
+                     signals: bool = True, on_start=None, force_notetaker: bool = False, speak_anyway: bool = False):
     """Join `url`, take part, leave, and send the briefing. Used by `saras attend` and by the daemon."""
     from .brain.attend import Attend, read_text
     from .brain.llm import GeminiLLM
@@ -249,7 +251,8 @@ async def attend_url(settings: Settings, url: str, mode: JoinMode, update_path: 
             await reader.fetch.close()
     adapter = GoogleMeetAdapter(settings)
     attend = Attend(adapter, make_speech(settings, local), llm, settings, spoken_update(update_path), "", context,
-                    presence_settle_s=2.0, title=title, force_notetaker=force_notetaker)
+                    presence_settle_s=2.0, title=title, force_notetaker=force_notetaker,
+                    speak_anyway=speak_anyway)
     if on_start:
         on_start(attend)
     control = ControlServer(attend.session, settings, live=attend.live)  # `saras pause`, `resume`, `stop-notes`, `leave`
@@ -272,7 +275,8 @@ async def attend_url(settings: Settings, url: str, mode: JoinMode, update_path: 
 
 async def _attend(settings: Settings, args) -> int:
     mode = JoinMode.GUEST if args.guest else JoinMode.SIGNED_IN
-    attend = await attend_url(settings, args.url, mode, args.update, args.local)
+    attend = await attend_url(settings, args.url, mode, args.update, args.local,
+                              speak_anyway=getattr(args, "speak_anyway", False))
     record = attend.record
     lat = sorted(x.latency_s for x in record.said if x.latency_s is not None)
     print(f"Left: {record.end_reason}. Saras spoke {len(record.said)} times, deferred {len(record.deferred)}, "

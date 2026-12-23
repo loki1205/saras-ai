@@ -41,6 +41,7 @@ class Attend:
                  update: str = "", notes: str = "", context: str = "", segmenter: VadSegmenter | None = None,
                  meetings_dir: Path | None = None, caption_wait: float = 0.3, presence_settle_s: float = 0.0,
                  presence_interval_s: float = 0.25, title: str = "", force_notetaker: bool = False,
+                 speak_anyway: bool = False,
                  **engine_options):
         self.adapter, self.speech, self.settings = adapter, speech, settings
         self.segmenter = segmenter or VadSegmenter()
@@ -50,6 +51,8 @@ class Attend:
         self.presence_settle_s = presence_settle_s
         self.force_notetaker = force_notetaker  # the owner chose notetaker-only for this meeting
         self.watcher = PresenceWatcher(adapter, settings.owner, self._on_presence, presence_interval_s)
+        if speak_anyway:  # for testing with the owner in the call: never switch to silent notetaker
+            self.watcher.check = lambda: False  # type: ignore[method-assign]
         self.cost = CostTracker(settings.meeting_cost_cap_usd, settings.gemini_input_usd_per_mtok,
                                 settings.gemini_output_usd_per_mtok)
         self.llm = MeteredLLM(llm, self.cost)
