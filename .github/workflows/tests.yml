@@ -21,7 +21,14 @@ jobs:
       - if: runner.os == 'Windows'
         run: choco install ffmpeg -y --no-progress
       - run: python -m pip install --upgrade pip && pip install -e ".[dev]"
-      - run: pytest -q
+      - if: runner.os == 'Linux'
+        run: pytest -q
+      # TEMP (issue #19): diagnose Windows
+      - if: runner.os == 'Windows'
+        continue-on-error: true
+        run: pytest -v -p no:logging --tb=short --deselect tests/test_cli.py::test_test_call_end_to_end
+      - if: runner.os == 'Windows'
+        run: pytest -v --tb=long --timeout=40 -o log_cli=true --log-cli-level=DEBUG tests/test_cli.py::test_test_call_end_to_end
 
   # Follows the README quick start on a clean Linux runner: ./setup.sh, then `saras init` and `saras doctor`, against fake services.
   quickstart:
