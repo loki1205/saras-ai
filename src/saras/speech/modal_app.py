@@ -82,15 +82,19 @@ class Speech:
     def web(self):
         from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 
-        from saras.speech.protocol import check_secret, serve
+        from saras.speech.protocol import SECRET_HEADER, check_secret, serve, why_refused
 
         api = FastAPI()
         engine = _Engine(self)
 
         @api.websocket("/ws")
         async def ws(socket: WebSocket) -> None:
-            if not check_secret(socket.headers.get("authorization"), os.environ.get("SARAS_SPEECH_SECRET", "")):
-                await socket.close(code=1008)  # policy violation: wrong or missing secret
+            secret = os.environ.get("SARAS_SPEECH_SECRET", "")
+            given = socket.headers.get(SECRET_HEADER.lower()) or socket.headers.get("authorization")
+            if not check_secret(given, secret):
+                print(f"saras-speech: refused a connection: {why_refused(socket.headers, secret)}", flush=True)
+                # A reason string is required: Modal cannot send a close whose reason is None.
+                await socket.close(code=1008, reason="unauthorized")
                 return
             await socket.accept()
 

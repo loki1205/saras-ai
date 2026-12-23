@@ -83,7 +83,7 @@ async def server():
     activity = []
 
     async def ws_handler(request):
-        if not check_secret(request.headers.get("Authorization"), SECRET):
+        if not check_secret(request.headers.get("X-Saras-Secret") or request.headers.get("Authorization"), SECRET):
             return web.Response(status=403)
         ws = web.WebSocketResponse()
         await ws.prepare(request)
@@ -178,9 +178,11 @@ async def test_server_reports_service_errors_and_keeps_going():
 
 
 def test_check_secret():
+    assert check_secret("abc", "abc")  # the X-Saras-Secret header
+    assert not check_secret("", "abc") and not check_secret("abd", "abc")
     assert check_secret("Bearer abc", "abc")
     assert not check_secret("Bearer abd", "abc") and not check_secret(None, "abc")
-    assert not check_secret("Bearer ", "") and not check_secret("abc", "abc")
+    assert not check_secret("Bearer ", "") and not check_secret("Bearer ", "abc")
 
 
 # ---- warm / cool / usage --------------------------------------------------------------------
@@ -332,3 +334,11 @@ def test_unreadable_files(tmp_path):
 
 def test_check_sample_accepts_good_audio():
     assert check_sample(speech_like(12)).seconds == pytest.approx(12)
+
+
+def test_why_refused_never_reveals_the_secret():
+    from saras.speech.protocol import why_refused
+    assert "no secret header" in why_refused({}, "s3cret")
+    assert "does not match" in why_refused({"x-saras-secret": "nope"}, "s3cret")
+    assert "no SARAS_SPEECH_SECRET" in why_refused({}, "")
+    assert "s3cret" not in why_refused({"x-saras-secret": "nope"}, "s3cret")

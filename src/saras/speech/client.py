@@ -11,7 +11,7 @@ from contextlib import suppress
 import aiohttp
 
 from ..logs import log
-from .protocol import b64
+from .protocol import SECRET_HEADER, b64
 from .types import SpeechService, Transcription
 
 
@@ -46,7 +46,7 @@ class ModalSpeechService(SpeechService):
             while True:  # a cold container takes a while: retry until it answers
                 try:
                     self._ws = await self._http.ws_connect(
-                        self.url, headers={"Authorization": f"Bearer {self.secret}"}, heartbeat=20, max_msg_size=0
+                        self.url, headers={SECRET_HEADER: self.secret}, heartbeat=20, max_msg_size=0
                     )
                     break
                 except aiohttp.WSServerHandshakeError as e:

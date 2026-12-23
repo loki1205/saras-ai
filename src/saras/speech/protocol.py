@@ -1,6 +1,7 @@
 """The websocket protocol between Saras (laptop) and the Modal speech app.
 
-One websocket per meeting, authenticated with a shared secret (`Authorization: Bearer <secret>`).
+One websocket per meeting, authenticated with a shared secret in the `X-Saras-Secret` header
+(`Authorization: Bearer <secret>` is also accepted, but Modal's proxy uses that header for its own tokens).
 All messages are JSON text; audio is base64 16-bit mono PCM at 16 kHz.
 
   client -> server  {"type":"transcribe","id":N,"audio":b64}
@@ -26,10 +27,24 @@ from collections.abc import Awaitable, Callable
 from .types import SpeechService
 
 
+SECRET_HEADER = "X-Saras-Secret"
+
+
 def check_secret(header: str | None, secret: str) -> bool:
-    if not secret or not header or not header.startswith("Bearer "):
+    """`header` is the X-Saras-Secret value, or an `Authorization: Bearer <secret>` value."""
+    if not secret or not header:
         return False
-    return hmac.compare_digest(header[len("Bearer "):], secret)
+    given = header[len("Bearer "):] if header.startswith("Bearer ") else header
+    return bool(given) and hmac.compare_digest(given, secret)
+
+
+def why_refused(headers, secret: str) -> str:
+    """A reason for the server log that never reveals the secret."""
+    if not secret:
+        return "the server has no SARAS_SPEECH_SECRET (redeploy with `saras warm`)"
+    if not headers.get(SECRET_HEADER.lower()) and not headers.get("authorization"):
+        return "the request carried no secret header (a proxy may have removed it)"
+    return "the secret does not match (redeploy with `saras warm` after changing it)"
 
 
 def b64(data: bytes) -> str:
