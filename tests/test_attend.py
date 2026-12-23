@@ -45,7 +45,7 @@ async def test_attend_runs_a_meeting_end_to_end(fake, make_adapter, tmp_path):
     assert len(fake.output_pcm()) > 6400  # Saras's voice reached the call
     assert [u.speaker for u in record.transcript][:2] == ["Bob", "Bob"]
     # the record was written at the end, and the cost was counted
-    data = json.loads(att.record_path.read_text())
+    data = json.loads(att.record_path.read_text(encoding="utf-8"))
     assert data["end_reason"] == "test over" and data["transcript"][1]["text"] == "Ada, your update?"
     assert data["cost"]["requests"] >= 2 and data["cost"]["usd"] > 0
     assert any(s["latency_s"] is not None for s in data["said"])
@@ -59,12 +59,12 @@ async def test_record_is_written_even_when_the_call_fails(fake, make_adapter, tm
     run.cancel()
     await asyncio.gather(run, return_exceptions=True)
     assert att.record_path and att.record_path.is_file()
-    assert json.loads(att.record_path.read_text())["end_reason"]
+    assert json.loads(att.record_path.read_text(encoding="utf-8"))["end_reason"]
 
 
 def test_read_text(tmp_path):
     f = tmp_path / "update.md"
-    f.write_text("hello")
+    f.write_text("hello", encoding="utf-8")
     assert read_text(f) == "hello" and read_text(tmp_path / "missing.md") == "" and read_text(None) == ""
 
 
@@ -77,7 +77,7 @@ def test_attend_command_parses():
 def test_attend_needs_the_gemini_key(tmp_path, monkeypatch, capsys):
     from saras.cli import main
     cfg = tmp_path / "saras.toml"
-    cfg.write_text('[owner]\nname="Ada"\n')
+    cfg.write_text('[owner]\nname="Ada"\n', encoding="utf-8")
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("ATTENDEE_API_KEY", "k")
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)

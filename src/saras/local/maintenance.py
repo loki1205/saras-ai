@@ -32,7 +32,7 @@ def run_migrate(settings: Settings) -> list[str]:
     for name, opener in (("notes", lambda: NotesStore(settings.notes_db)), ("schedule", lambda: JobStore(settings.jobs_db))):
         opener().close()
         done.append(name)
-    (settings.state_dir / "schema-version").write_text(str(BACKUP_VERSION))
+    (settings.state_dir / "schema-version").write_text(str(BACKUP_VERSION), encoding="utf-8")
     return done
 
 
@@ -165,5 +165,9 @@ def run_restore(settings: Settings, config: Path, archive: Path, force: bool = F
             data = z.read(n)
             tmp = t.with_name(t.name + ".restoring")
             tmp.write_bytes(data)
-            tmp.replace(t)
+            try:
+                tmp.replace(t)
+            except PermissionError:
+                tmp.unlink(missing_ok=True)
+                raise ConfigError(f"{t} is in use. Stop `saras daemon` (and any running `saras` command), then run the restore again.") from None
     return "Restored: " + ", ".join(sorted(wanted)) + ". Restart `saras daemon` if it is running. Keys and tokens are not in backups: your .env is as it was."

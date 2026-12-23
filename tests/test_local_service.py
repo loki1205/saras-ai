@@ -1,3 +1,4 @@
+import os
 import plistlib
 import xml.etree.ElementTree as ET
 
@@ -26,7 +27,7 @@ class Runner:
 def proj(tmp_path):
     d = tmp_path / "my saras"
     d.mkdir()
-    (d / "saras.toml").write_text('[owner]\nname = "Ada"\n')
+    (d / "saras.toml").write_text('[owner]\nname = "Ada"\n', encoding="utf-8")
     return d
 
 
@@ -34,12 +35,13 @@ def mgr(os_name, proj, tmp_path, run=None):
     return ServiceManager(os_name, proj, proj / "saras.toml", run or Runner(), home=tmp_path / "home", python="/venv/bin/python", uid=1000)
 
 
+@pytest.mark.skipif(os.name != "posix", reason="a systemd unit holds a Linux path; quoting a Windows path is not meaningful")
 def test_linux_unit_install_status_uninstall(proj, tmp_path):
     run = Runner({"is-active": (0, "active\n")})
     m = mgr("linux", proj, tmp_path, run)
     assert not m.status().installed
     m.install()
-    text = m.unit_path.read_text()
+    text = m.unit_path.read_text(encoding="utf-8")
     assert f'WorkingDirectory="{proj.resolve()}"' in text and "saras.cli" in text and "daemon" in text
     assert "WantedBy=default.target" in text and "Restart=on-failure" in text
     assert ["systemctl", "--user", "enable", "--now", "saras.service"] in run.calls

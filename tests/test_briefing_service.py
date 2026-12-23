@@ -31,7 +31,7 @@ def ms(settings, smtp):
 def make_meeting(settings):
     path = sample_record().save(settings.meetings_dir)
     (settings.meetings_dir / f"{path.stem}.wav").write_bytes(b"RIFF")  # audio next to the record
-    (settings.meetings_dir / "20200101-000000-other.json").write_text("{}")
+    (settings.meetings_dir / "20200101-000000-other.json").write_text("{}", encoding="utf-8")
     return path
 
 
@@ -73,7 +73,7 @@ async def test_no_mail_settings_saves_locally(settings):
 def cli_setup(ms, tmp_path, monkeypatch, smtp):
     cfg = tmp_path / "saras.toml"
     cfg.write_text('[owner]\nname = "Ada Example"\nemail = "ada@example.com"\n'
-                   f'[briefing]\nsmtp_host = "127.0.0.1"\nsmtp_port = {smtp.port}\n')
+                   f'[briefing]\nsmtp_host = "127.0.0.1"\nsmtp_port = {smtp.port}\n', encoding="utf-8")
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("SARAS_STATE_DIR", str(ms.state_dir))
     monkeypatch.setenv("GMAIL_ADDRESS", "saras@example.com")

@@ -95,6 +95,10 @@ class EventBus[T]:
     def close(self) -> None:
         self._closed = True
         for q in self._queues:
+            # The end marker must always get through, even when a slow reader has let the queue fill up:
+            # make room by dropping the oldest item (otherwise close() raised QueueFull and the reader waited forever).
+            if q.full():
+                q.get_nowait()
             q.put_nowait(None)
 
     def subscribe(self) -> AsyncIterator[T]:

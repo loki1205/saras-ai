@@ -138,7 +138,7 @@ def test_record_saved_as_json(owner, tmp_path):
     r.said.append(Said("Hello.", "introduction", latency_s=0.8))
     r.finish("meeting ended")
     path = r.save(tmp_path / "m")
-    data = json.loads(path.read_text())
+    data = json.loads(path.read_text(encoding="utf-8"))
     assert path.name.endswith("meet-google-com-abc-defg-hij.json")
     assert data["transcript"][0]["speaker"] == "Bob" and data["said"][0]["latency_s"] == 0.8
     assert data["end_reason"] == "meeting ended" and data["owner"] == "Ada Example"
@@ -183,7 +183,7 @@ async def test_gemini_request_and_usage(monkeypatch):
 
 def test_brain_settings(tmp_path):
     cfg = tmp_path / "saras.toml"
-    cfg.write_text('[owner]\nname="Ada"\n[brain]\nmodel="gemini-x"\ncost_cap_usd=0.2\nmax_chime_ins=1\n')
+    cfg.write_text('[owner]\nname="Ada"\n[brain]\nmodel="gemini-x"\ncost_cap_usd=0.2\nmax_chime_ins=1\n', encoding="utf-8")
     s = load_settings(cfg, env={"GEMINI_API_KEY": "gk-secret"}, env_file=tmp_path / "none")
     assert (s.gemini_model, s.meeting_cost_cap_usd, s.max_chime_ins) == ("gemini-x", 0.2, 1)
     assert "gk-secret" in s.secrets and "gk-secret" not in repr(s)

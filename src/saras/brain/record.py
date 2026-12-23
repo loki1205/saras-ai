@@ -75,7 +75,7 @@ class MeetingRecord:
         slug = re.sub(r"[^a-z0-9]+", "-", self.url.lower().split("//")[-1]).strip("-")[:40] or "meeting"
         stamp = datetime.fromisoformat(self.started_at).strftime("%Y%m%d-%H%M%S")
         path = directory / f"{stamp}-{slug}.json"
-        path.write_text(json.dumps(self.to_dict(), indent=2, ensure_ascii=False))
+        path.write_text(json.dumps(self.to_dict(), indent=2, ensure_ascii=False), encoding="utf-8")
         return path
 
     @classmethod
@@ -90,4 +90,4 @@ class MeetingRecord:
 
     @classmethod
     def load(cls, path: Path) -> MeetingRecord:
-        return cls.from_dict(json.loads(Path(path).read_text()))
+        return cls.from_dict(json.loads(Path(path).read_text(encoding="utf-8")))

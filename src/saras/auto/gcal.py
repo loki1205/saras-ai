@@ -107,7 +107,7 @@ def parse_event(raw: dict) -> CalEvent | None:
 
 def _client(path: Path) -> dict:
     try:
-        data = json.loads(path.read_text())
+        data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as e:
         raise ConfigError(f"Could not read the Google OAuth client file {path}: {type(e).__name__}") from None
     c = data.get("installed") or data.get("web")
@@ -119,14 +119,14 @@ def _client(path: Path) -> dict:
 def _save_token(path: Path, refresh_token: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w") as f:
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
         json.dump({"refresh_token": refresh_token}, f)
     os.chmod(path, 0o600)
 
 
 def _load_token(path: Path) -> str:
     try:
-        return json.loads(path.read_text())["refresh_token"]
+        return json.loads(path.read_text(encoding="utf-8"))["refresh_token"]
     except (OSError, KeyError, json.JSONDecodeError):
         raise ConfigError("Saras is not connected to Google Calendar yet. Run: saras calendar connect") from None
 

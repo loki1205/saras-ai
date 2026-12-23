@@ -96,7 +96,7 @@ class ServiceManager:
             raise ConfigError(f"No config at {self.config}. Run `saras init` first.")
         if self.os == "linux":
             self.unit_path.parent.mkdir(parents=True, exist_ok=True)
-            self.unit_path.write_text(self.unit_text())
+            self.unit_path.write_text(self.unit_text(), encoding="utf-8")
             self._must(["systemctl", "--user", "daemon-reload"], "reload systemd")
             self._must(["systemctl", "--user", "enable", "--now", UNIT], "start the service")
             return f"Installed {self.unit_path}. Saras starts when you log in and is running now."

@@ -1,4 +1,5 @@
 import logging
+import os
 import stat
 
 import pytest
@@ -148,7 +149,8 @@ async def test_connect_runs_the_desktop_flow_and_keeps_a_private_refresh_token(t
         await gcal.connect(s, open_browser=browser, say=lambda _t: None, timeout=10)
         assert seen["code_challenge_method"] == "S256" and seen["scope"] == gcal.SCOPE
         assert gcal._load_token(s.google_token_file) == REFRESH
-        assert stat.S_IMODE(s.google_token_file.stat().st_mode) == 0o600
+        if os.name == "posix":  # Windows has no Unix permission bits
+            assert stat.S_IMODE(s.google_token_file.stat().st_mode) == 0o600
         assert g.token_forms[0]["code_verifier"]
     finally:
         await g.stop()

@@ -32,7 +32,7 @@ from .record import MeetingRecord
 def read_text(path: Path | str | None) -> str:
     """A plain text file; a missing file is just empty."""
     if path and Path(path).is_file():
-        return Path(path).read_text()
+        return Path(path).read_text(encoding="utf-8")
     return ""
 
 

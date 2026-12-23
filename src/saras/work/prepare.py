@@ -62,14 +62,14 @@ async def prepare(settings: Settings, reader: GitHubReader | None, store: NotesS
     day = (meeting or now).date()
     if not force and is_cancelled(path):
         log.info("the update was cancelled by the owner; not preparing another")
-        return Prepared(path, path.read_text() if path.is_file() else "", False, kept_edit=True)
+        return Prepared(path, path.read_text(encoding="utf-8") if path.is_file() else "", False, kept_edit=True)
     if not force and path.is_file() and is_edited(path):
         when = prepared_on(path)
         if when is None or when == day:  # hand-written, or edited today: keep the owner's wording
             log.info("update.md has been edited; keeping it")
-            return Prepared(path, path.read_text(), False, kept_edit=True)
+            return Prepared(path, path.read_text(encoding="utf-8"), False, kept_edit=True)
         backup = path.with_suffix(path.suffix + ".bak")
-        backup.write_text(path.read_text())
+        backup.write_text(path.read_text(), encoding="utf-8")
         log.info("update.md is an old edited version; saved as %s and writing a new one", backup)
     start, end = update_window(now, settings.working_days)
     items, ok = await gather(settings, reader, store, now)
@@ -82,7 +82,7 @@ async def prepare(settings: Settings, reader: GitHubReader | None, store: NotesS
                + f" and {len(notes)} notes" + ("" if ok else " (GitHub could not be reached)"))
     text = render_file(draft.text(), now, sources)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text)
+    path.write_text(text, encoding="utf-8")
     clear_cancel(path)  # a fresh update is for the next meeting; an earlier cancel no longer applies
     return Prepared(path, text, True, github_ok=ok, sources=sources)
 

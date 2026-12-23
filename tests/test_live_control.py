@@ -129,7 +129,7 @@ async def test_stop_notes_saves_nothing_more_but_saras_still_answers(fake, make_
     texts = [u.text for u in rec.transcript]
     assert texts == ["kept line"]
     assert all("login fix" not in s.text for s in rec.said)  # what Saras said after the stop is not saved either
-    saved = json.loads(att.record_path.read_text())
+    saved = json.loads(att.record_path.read_text(encoding="utf-8"))
     assert "chatter" not in json.dumps(saved) and saved["notes_stopped_at"] is not None
     assert "Notes stopped at" in " ".join(control_notes(rec))
 

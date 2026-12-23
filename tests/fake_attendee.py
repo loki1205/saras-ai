@@ -132,6 +132,8 @@ class FakeAttendee:
 
     async def _settle(self, bot: FakeBot) -> None:
         await asyncio.sleep(0.03)
+        if bot.state != "joining":  # a test already moved the bot on (e.g. to fatal_error): leave it
+            return
         if bot.use_login:
             if self.signed_in == "refused":
                 bot.state = "fatal_error"

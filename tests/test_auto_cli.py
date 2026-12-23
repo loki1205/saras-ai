@@ -17,7 +17,7 @@ URL = "https://meet.google.com/abc-defg-hij"
 
 def cli_setup(tmp_path, monkeypatch, extra=""):
     cfg = tmp_path / "saras.toml"
-    cfg.write_text('[owner]\nname = "Ada Example"\ntime_zone = "Asia/Kolkata"\ndisplay_names = ["Ada"]\n' + extra)
+    cfg.write_text('[owner]\nname = "Ada Example"\ntime_zone = "Asia/Kolkata"\ndisplay_names = ["Ada"]\n' + extra, encoding="utf-8")
     monkeypatch.setenv("SARAS_STATE_DIR", str(tmp_path / "state"))
     monkeypatch.chdir(tmp_path)
     return ["--config", str(cfg)]
@@ -118,12 +118,12 @@ def test_calendar_connect_without_a_client_file_says_what_to_do(tmp_path, monkey
 
 def test_calendar_settings_load(tmp_path):
     cfg = tmp_path / "saras.toml"
-    cfg.write_text('[owner]\nname = "A"\n[calendar]\npoll_minutes = 2\nprepare_lead_minutes = 45\nwarm_lead_minutes = 4\nlate_start_minutes = 5\ncalendar_id = "x@y.com"\n')
+    cfg.write_text('[owner]\nname = "A"\n[calendar]\npoll_minutes = 2\nprepare_lead_minutes = 45\nwarm_lead_minutes = 4\nlate_start_minutes = 5\ncalendar_id = "x@y.com"\n', encoding="utf-8")
     s = load_settings(cfg, env={"SARAS_GOOGLE_CLIENT_FILE": "/tmp/c.json"}, env_file=tmp_path / "none")
     assert (s.calendar_poll_minutes, s.prepare_lead_minutes, s.warm_lead_minutes, s.late_start_minutes, s.calendar_id) == (2, 45, 4, 5, "x@y.com")
     assert s.google_client_file == "/tmp/c.json"
     plain = tmp_path / "plain.toml"
-    plain.write_text('[owner]\nname = "A"\n')
+    plain.write_text('[owner]\nname = "A"\n', encoding="utf-8")
     d = load_settings(plain, env={}, env_file=tmp_path / "none")
     assert (d.calendar_poll_minutes, d.prepare_lead_minutes, d.warm_lead_minutes, d.late_start_minutes) == (5, 60, 3, 10)
 

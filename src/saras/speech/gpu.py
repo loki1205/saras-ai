@@ -58,7 +58,7 @@ def saved_url(s: Settings) -> str:
         return s.modal_url
     f = speech_state_file(s)
     if f.is_file():
-        return json.loads(f.read_text()).get("url", "")
+        return json.loads(f.read_text(encoding="utf-8")).get("url", "")
     return ""
 
 
@@ -84,7 +84,7 @@ async def warm(
     if not url:
         raise ModalError("Deployed, but could not find the app's URL in Modal's output. Set [speech] modal_url.")
     speech_state_file(s).parent.mkdir(parents=True, exist_ok=True)
-    speech_state_file(s).write_text(json.dumps({"url": url}))
+    speech_state_file(s).write_text(json.dumps({"url": url}), encoding="utf-8")
     usage.start()
     log.info("GPU container starting (%s)", s.gpu)
     if wait_ready is not None:

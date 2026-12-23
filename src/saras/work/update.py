@@ -174,14 +174,14 @@ def read_update(path: Path | str | None) -> str:
     """What Saras speaks: the file's body without the header; empty if there is no file."""
     if not path or not Path(path).is_file():
         return ""
-    return split_file(Path(path).read_text())[1]
+    return split_file(Path(path).read_text(encoding="utf-8"))[1]
 
 
 def is_edited(path: Path) -> bool:
     """True if the file has text that Saras did not write (edited, or written by hand without a header)."""
     if not path.is_file():
         return False
-    meta, body = split_file(path.read_text())
+    meta, body = split_file(path.read_text(encoding="utf-8"))
     if not body:
         return False
     return meta.get("sha") != _sha(body)
@@ -190,7 +190,7 @@ def is_edited(path: Path) -> bool:
 def prepared_on(path: Path):
     if not path.is_file():
         return None
-    meta, _ = split_file(path.read_text())
+    meta, _ = split_file(path.read_text(encoding="utf-8"))
     try:
         return datetime.fromisoformat(meta["prepared"]).date()
     except (KeyError, ValueError):
@@ -221,17 +221,17 @@ def save_edit(path: Path, body: str) -> None:
     body = body.strip()
     if not body:
         raise ValueError("The update can't be empty; cancel it instead if Saras should skip it.")
-    old = path.read_text() if path.is_file() else ""
+    old = path.read_text(encoding="utf-8") if path.is_file() else ""
     m = HEADER_RE.match(old)
     header = old[: m.end()].strip() + "\n\n" if m else ""
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(f"{header}{body}\n")
+    path.write_text(f"{header}{body}\n", encoding="utf-8")
     _cancel_marker(path).unlink(missing_ok=True)
 
 
 def cancel_update(path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    _cancel_marker(path).write_text("cancelled\n")
+    _cancel_marker(path).write_text("cancelled\n", encoding="utf-8")
 
 
 def clear_cancel(path: Path) -> None:
@@ -242,7 +242,7 @@ def update_details(path: Path) -> dict:
     """What the Update page shows: the text, when and from what it was prepared, and whether it was edited or cancelled."""
     if not path.is_file():
         return {"text": "", "exists": False, "cancelled": is_cancelled(path), "edited": False, "prepared": "", "sources": ""}
-    raw = path.read_text()
+    raw = path.read_text(encoding="utf-8")
     meta, body = split_file(raw)
     sources = ""
     if m := HEADER_RE.match(raw):

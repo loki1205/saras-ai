@@ -48,7 +48,7 @@ def home(tmp_path, monkeypatch):
 
 def _write(path, text="{}"):
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text)
+    path.write_text(text, encoding="utf-8")
 
 
 def make(home, answers, probes=None, hooks=None):
@@ -74,7 +74,7 @@ class CalFake:
 
 
 def env(home):
-    return (home / ".env").read_text()
+    return (home / ".env").read_text(encoding="utf-8")
 
 
 def test_first_step_writes_the_owner_into_saras_toml(home):
@@ -139,7 +139,7 @@ def test_gmail_modal_github_attendee_steps(home):
 
 def test_google_step_connects_and_checks_calendar(home, tmp_path):
     client = tmp_path / "client.json"
-    client.write_text("{}")
+    client.write_text("{}", encoding="utf-8")
     w, io, _ = make(home, [str(client), "y"])
     assert w.run_step("google") == "done"
     assert "SARAS_GOOGLE_CLIENT_FILE=" in env(home)
@@ -185,7 +185,7 @@ def test_list_and_only_and_redo(home):
 def test_env_file_keeps_other_lines_and_is_private(home):
     import os, stat
 
-    before = (home / ".env.example").read_text()
+    before = (home / ".env.example").read_text(encoding="utf-8")
     w, io, _ = make(home, ["k1"])
     w.run_step("gemini")
     text = env(home)
@@ -204,7 +204,7 @@ def test_missing_example_files_say_what_to_do(tmp_path):
 
 
 def test_no_author_details_in_defaults():
-    text = (ROOT / "saras.example.toml").read_text() + (ROOT / ".env.example").read_text()
+    text = (ROOT / "saras.example.toml").read_text(encoding="utf-8") + (ROOT / ".env.example").read_text(encoding="utf-8")
     for word in ("loknath", "mishra"):
         assert word not in text.lower()
 
@@ -215,5 +215,5 @@ def test_nothing_about_the_author_is_in_the_code_docs_or_defaults():
     files = subprocess.run(["git", "ls-files", "src", "docs", "README.md", "OWNER-SETUP.md", "saras.example.toml", ".env.example",
                             "setup.sh", "setup.ps1", "LICENSE", "pyproject.toml", ".github", "docker-compose.attendee.yml"],
                            cwd=ROOT, capture_output=True, text=True).stdout.split()
-    hits = [f for f in files if (ROOT / f).is_file() and any(w in (ROOT / f).read_text(errors="ignore").lower() for w in ("loknath", "mishra"))]
+    hits = [f for f in files if (ROOT / f).is_file() and any(w in (ROOT / f).read_text(errors="ignore", encoding="utf-8").lower() for w in ("loknath", "mishra"))]
     assert hits == []

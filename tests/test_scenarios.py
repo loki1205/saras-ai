@@ -147,7 +147,8 @@ async def test_note_wish_is_followed_when_the_deploy_comes_up(owner):
 
 
 async def test_never_chimes_over_someone_who_keeps_talking(owner):
-    room = Room(owner, {"blocked": d("chime_in", "Ada is blocked on API keys.", reason="notes", confidence=0.9)}, pause_s=0.15)
+    # pause 0.25 s against talk every ~0.04 s: a wide margin even with Windows' ~16 ms timer steps
+    room = Room(owner, {"blocked": d("chime_in", "Ada is blocked on API keys.", reason="notes", confidence=0.9)}, pause_s=0.25)
     u = Utterance("Bob", "Is anyone blocked?", "en", 0, 2)
     room.att.on_utterance(u)
     await asyncio.sleep(0.1)  # past the 500 ms wait (shortened here): the reply is on its way

@@ -105,6 +105,6 @@ def test_cli_leave_without_call(tmp_path, capsys, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("SARAS_STATE_DIR", str(tmp_path / "s"))
     cfg = tmp_path / "saras.toml"
-    cfg.write_text('[owner]\nname = "Ada"\n')
+    cfg.write_text('[owner]\nname = "Ada"\n', encoding="utf-8")
     assert main(["--config", str(cfg), "leave"]) == 1
     assert "No call in progress" in capsys.readouterr().err

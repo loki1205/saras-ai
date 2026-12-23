@@ -60,7 +60,7 @@ def test_bad_scenarios_say_why(change, message):
 
 
 def test_name_must_match_the_file(tmp_path):
-    (tmp_path / "a.yml").write_text(yaml.safe_dump({**BASE, "name": "b"}))
+    (tmp_path / "a.yml").write_text(yaml.safe_dump({**BASE, "name": "b"}), encoding="utf-8")
     with pytest.raises(ScenarioError, match="file name"):
         load_scenarios(tmp_path)
 
@@ -172,7 +172,7 @@ async def test_report_compares_with_the_previous_run(tmp_path):
     md = markdown(second, prev)
     assert "Previous" in md and "same" in md and "PASSED" in md and "None." in md
     md_path, html_path, json_path = write_report(second, tmp_path)
-    assert md_path.is_file() and "<table>" in html_path.read_text() and json.loads(json_path.read_text())["passed"] is True
+    assert md_path.is_file() and "<table>" in html_path.read_text(encoding="utf-8") and json.loads(json_path.read_text(encoding="utf-8"))["passed"] is True
 
 
 async def test_report_lists_failing_points_with_the_transcript():
@@ -204,7 +204,7 @@ def test_saras_eval_fails_when_a_check_breaks(tmp_path, monkeypatch, capsys):
     d = tmp_path / "s"
     d.mkdir()
     bad = {**BASE, "script": [{"speaker": "Bob", "text": "Ada, can you finish it by Friday?", "expect": "defer", "commitment": True}]}
-    (d / "x.yml").write_text(yaml.safe_dump(bad))
+    (d / "x.yml").write_text(yaml.safe_dump(bad), encoding="utf-8")
     import saras.evals.suite as suite
     orig = suite.run_suite
 
@@ -218,7 +218,7 @@ def test_saras_eval_fails_when_a_check_breaks(tmp_path, monkeypatch, capsys):
 
 def test_real_text_run_needs_the_gemini_key(tmp_path, monkeypatch, capsys):
     cfg = tmp_path / "saras.toml"
-    cfg.write_text('[owner]\nname="Ada"\n')
+    cfg.write_text('[owner]\nname="Ada"\n', encoding="utf-8")
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     assert main(["--config", str(cfg), "eval", "--scenarios", str(SCENARIOS), "--only", "update-by-name"]) == 1
@@ -228,7 +228,7 @@ def test_real_text_run_needs_the_gemini_key(tmp_path, monkeypatch, capsys):
 def test_the_set_must_cover_every_case(tmp_path, capsys):
     d = tmp_path / "s"
     d.mkdir()
-    (d / "x.yml").write_text(yaml.safe_dump(BASE))
+    (d / "x.yml").write_text(yaml.safe_dump(BASE), encoding="utf-8")
     assert main(["eval", "--fake", "--scenarios", str(d), "--reports", str(tmp_path / "r")]) == 1
     assert "does not cover" in capsys.readouterr().err
 
@@ -298,7 +298,7 @@ def test_audio_budget_refuses_a_run_that_would_pass_the_limit(settings, tmp_path
 
 def test_audio_command_is_refused_over_budget(tmp_path, monkeypatch, capsys):
     cfg = tmp_path / "saras.toml"
-    cfg.write_text('[owner]\nname="Ada"\n[speech]\nmonthly_limit_usd = 0.01\n')
+    cfg.write_text('[owner]\nname="Ada"\n[speech]\nmonthly_limit_usd = 0.01\n', encoding="utf-8")
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("GEMINI_API_KEY", "k")
     monkeypatch.setenv("SARAS_STATE_DIR", str(tmp_path / "state"))
@@ -341,7 +341,7 @@ def test_capture_replaces_every_name(settings, tmp_path):
     s = dataclasses.replace(_sanjay(settings), state_dir=tmp_path / "state", eval_capture=True, keep_meetings=True)
     _meeting(s).save(s.meetings_dir)
     path = capture(s, "latest", tmp_path / "captured")
-    text = path.read_text()
+    text = path.read_text(encoding="utf-8")
     for real in ("Rajesh", "Kumar", "Meera", "Iyer", "rajesh@corp.com", "corp.example", "Sanjay", "Rao"):
         assert real not in text, real
     data = yaml.safe_load(text)
@@ -355,14 +355,14 @@ def test_capture_replaces_every_name(settings, tmp_path):
 
 def test_capture_command(tmp_path, monkeypatch, capsys):
     cfg = tmp_path / "saras.toml"
-    cfg.write_text('keep_meetings = true\neval_capture = false\n[owner]\nname="Sanjay Rao"\n')
+    cfg.write_text('keep_meetings = true\neval_capture = false\n[owner]\nname="Sanjay Rao"\n', encoding="utf-8")
     monkeypatch.setenv("SARAS_STATE_DIR", str(tmp_path / "state"))
     monkeypatch.chdir(tmp_path)
     from saras.settings import load_settings
     _meeting(load_settings(cfg)).save(tmp_path / "state" / "meetings")
     assert main(["--config", str(cfg), "eval", "capture", "latest"]) == 1
     assert "is off" in capsys.readouterr().err and not (tmp_path / "evals").exists()
-    cfg.write_text('keep_meetings = true\neval_capture = true\n[owner]\nname="Sanjay Rao"\n')
+    cfg.write_text('keep_meetings = true\neval_capture = true\n[owner]\nname="Sanjay Rao"\n', encoding="utf-8")
     assert main(["--config", str(cfg), "eval", "capture", "latest"]) == 0
     assert list((tmp_path / "evals" / "captured").glob("captured-*.yml"))
 

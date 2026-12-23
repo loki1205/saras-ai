@@ -6,7 +6,7 @@ from saras.work.notes import NotesStore
 
 def setup(tmp_path, monkeypatch, extra=""):
     cfg = tmp_path / "saras.toml"
-    cfg.write_text('[owner]\nname = "Ada Example"\ntime_zone = "Europe/Oslo"\n' + extra)
+    cfg.write_text('[owner]\nname = "Ada Example"\ntime_zone = "Europe/Oslo"\n' + extra, encoding="utf-8")
     monkeypatch.setenv("SARAS_STATE_DIR", str(tmp_path / "state"))
     monkeypatch.setenv("SARAS_GITHUB_TOKEN", "")
     monkeypatch.chdir(tmp_path)
@@ -64,9 +64,9 @@ def test_prepare_command_with_scripted_llm(tmp_path, monkeypatch, capsys):
     fake = llm.ScriptedLLM(default={"yesterday": "Ada Example fixed the login bug.", "today": "Ada Example is writing docs.", "blockers": "No blockers"})
     monkeypatch.setattr(llm, "GeminiLLM", lambda *a, **k: fake)
     assert main(c + ["prepare"]) == 0
-    text = (tmp_path / "update.md").read_text()
+    text = (tmp_path / "update.md").read_text(encoding="utf-8")
     assert "Yesterday: Ada Example fixed the login bug." in text and "Prepared by Saras" in text
     assert main(c + ["prepare"]) == 0  # second run: untouched file is just rewritten
-    (tmp_path / "update.md").write_text(text + "\nmy edit")
+    (tmp_path / "update.md").write_text(text + "\nmy edit", encoding="utf-8")
     assert main(c + ["prepare"]) == 0 and "has your edits" in capsys.readouterr().out
     assert main(c + ["prepare", "--for", "bad"]) == 1
