@@ -36,6 +36,27 @@ def _compose(*args: str) -> int:
     return subprocess.call(["docker", "compose", "-f", COMPOSE_FILE, *args])
 
 
+def _attendee_migrate(tries: int = 6, wait_s: float = 5.0) -> bool:
+    """Bring Attendee's database up to date (quick when nothing changed). Postgres may still be starting, so retry."""
+    import time
+    last = ""
+    for attempt in range(tries):
+        r = subprocess.run(["docker", "compose", "-f", COMPOSE_FILE, "run", "--rm", "app", "python", "manage.py", "migrate", "--noinput"],
+                           capture_output=True, text=True)
+        if r.returncode == 0:
+            return True
+        last = (r.stderr or "") + (r.stdout or "")
+        if "password authentication failed" in last:
+            print("Attendee's database was created with different settings by an earlier version of Saras.\n"
+                  "If you have not used Attendee yet, reset it and start again:\n"
+                  f"  docker compose -f {COMPOSE_FILE} down -v\n  saras attendee up", file=sys.stderr)
+            return False
+        if attempt < tries - 1:
+            time.sleep(wait_s)  # usually Postgres still starting
+    print("Could not set up Attendee's database:\n" + "\n".join(last.strip().splitlines()[-15:]), file=sys.stderr)
+    return False
+
+
 def _attendee_up() -> int:
     """Start Attendee. The first time (no secrets file yet, e.g. setup stopped early) it also builds the
     images, creates .env.attendee and sets up the database, so this one command is always enough."""
@@ -58,8 +79,10 @@ def _attendee_up() -> int:
             ATTENDEE_ENV.chmod(0o600)
         except OSError:
             pass
-        if _compose("up", "-d", "postgres", "redis") or _compose("run", "--rm", "app", "python", "manage.py", "migrate"):
-            return 1
+    if _compose("up", "-d", "postgres", "redis"):
+        return 1
+    if not _attendee_migrate():
+        return 1
     code = _compose("up", "-d")
     if code == 0:
         print("Attendee is running at http://localhost:8000")

@@ -5,15 +5,16 @@ x-attendee: &attendee
   build:
     context: https://github.com/attendee-labs/attendee.git#v1.115.3
   image: saras-attendee:1.115.3
+  # Attendee's Chrome bot is built for Intel/AMD; on Apple Silicon Docker runs it under emulation (turn on Rosetta in Docker Desktop).
+  platform: linux/amd64
   env_file:
     # Optional at load time, so `docker compose` commands (including the one that creates it) work before it exists.
     - path: .env.attendee
       required: false
   environment: &attendee-env
+    # Attendee's development settings fix the database name, user and password (see the postgres service);
+    # only the host comes from here.
     POSTGRES_HOST: postgres
-    POSTGRES_DB: attendee
-    POSTGRES_USER: attendee
-    POSTGRES_PASSWORD: attendee
     REDIS_URL: redis://redis:6379/5
     DJANGO_SETTINGS_MODULE: attendee.settings.development
   extra_hosts:
@@ -45,9 +46,11 @@ services:
   postgres:
     image: postgres:15.3-alpine
     environment:
-      POSTGRES_DB: attendee
-      POSTGRES_USER: attendee
-      POSTGRES_PASSWORD: attendee
+      # Must match attendee/settings/development.py in Attendee v1.115.3, which hard-codes these.
+      # The database is reachable only inside this Docker network, never from outside.
+      POSTGRES_DB: attendee_development
+      POSTGRES_USER: attendee_development_user
+      POSTGRES_PASSWORD: attendee_development_user
       PGDATA: /data/postgres
     volumes:
       - postgres:/data/postgres

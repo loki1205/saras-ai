@@ -44,17 +44,11 @@ if (-not (Test-Path saras.toml)) { Copy-Item saras.example.toml saras.toml; Ok "
 if ($env:SARAS_SETUP_SKIP_DOCKER -ne "1") {
   Write-Host "Preparing Attendee (the first time takes a few minutes)"
   $compose = @("compose", "-f", "docker-compose.attendee.yml")
-  if (-not (Test-Path .env.attendee)) { New-Item -ItemType File .env.attendee | Out-Null }  # compose reads it; filled in below
   docker @compose pull postgres redis
   docker @compose build
-  if (-not (Test-Path .env.attendee) -or (Get-Item .env.attendee).Length -eq 0) {
-    $out = docker @compose run --rm --no-deps app python init_env.py
-    if ($LASTEXITCODE -ne 0) { throw "could not create .env.attendee" }
-    [System.IO.File]::WriteAllText("$PWD\.env.attendee", (($out -join "`n") + "`n"))
-  }
-  docker @compose up -d postgres redis
-  docker @compose run --rm app python manage.py migrate
-  Ok "Attendee images ready"
+  & .\.venv\Scripts\saras.exe attendee up   # creates the secrets the first time, sets up the database, starts Attendee
+  if ($LASTEXITCODE -ne 0) { throw "could not start Attendee" }
+  Ok "Attendee ready"
 }
 
 if ($env:SARAS_SETUP_SKIP_UI -ne "1") {

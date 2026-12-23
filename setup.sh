@@ -46,16 +46,10 @@ ok "installed in .venv"
 if [ "${SARAS_SETUP_SKIP_DOCKER:-0}" != "1" ]; then
   echo "Preparing Attendee (the first time takes a few minutes)"
   C="docker compose -f docker-compose.attendee.yml"
-  [ -e .env.attendee ] || : > .env.attendee   # compose reads it; filled in below
   $C pull postgres redis
   $C build
-  if [ ! -s .env.attendee ]; then
-    $C run --rm --no-deps app python init_env.py > .env.attendee.tmp && mv .env.attendee.tmp .env.attendee
-    chmod 600 .env.attendee
-  fi
-  $C up -d postgres redis
-  $C run --rm app python manage.py migrate
-  ok "Attendee images ready"
+  saras attendee up   # creates the secrets the first time, sets up the database, starts Attendee
+  ok "Attendee ready"
 fi
 
 if [ "${SARAS_SETUP_SKIP_UI:-0}" != "1" ]; then
