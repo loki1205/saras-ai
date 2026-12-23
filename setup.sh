@@ -46,6 +46,7 @@ ok "installed in .venv"
 if [ "${SARAS_SETUP_SKIP_DOCKER:-0}" != "1" ]; then
   echo "Preparing Attendee (the first time takes a few minutes)"
   C="docker compose -f docker-compose.attendee.yml"
+  [ -e .env.attendee ] || : > .env.attendee   # compose reads it; filled in below
   $C pull postgres redis
   $C build
   if [ ! -s .env.attendee ]; then

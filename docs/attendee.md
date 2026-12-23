@@ -14,7 +14,7 @@ Pinned version: **Attendee v1.115.3** (`docker-compose.attendee.yml`). Saras was
 
 ## 2. Create the Attendee secrets
 
-Attendee needs two generated keys. From the repo root:
+Attendee needs two generated keys. `saras attendee up` creates them by itself the first time (it also builds Attendee and sets up its database), so usually there is nothing to do here. To do it by hand, from the repo root:
 
 ```bash
 docker compose -f docker-compose.attendee.yml build          # fetches and builds Attendee v1.115.3 (a few minutes)

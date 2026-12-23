@@ -5,7 +5,10 @@ x-attendee: &attendee
   build:
     context: https://github.com/attendee-labs/attendee.git#v1.115.3
   image: saras-attendee:1.115.3
-  env_file: .env.attendee
+  env_file:
+    # Optional at load time, so `docker compose` commands (including the one that creates it) work before it exists.
+    - path: .env.attendee
+      required: false
   environment: &attendee-env
     POSTGRES_HOST: postgres
     POSTGRES_DB: attendee

@@ -29,8 +29,41 @@ from .types import JoinMode
 COMPOSE_FILE = "docker-compose.attendee.yml"
 
 
+ATTENDEE_ENV = Path(".env.attendee")
+
+
 def _compose(*args: str) -> int:
     return subprocess.call(["docker", "compose", "-f", COMPOSE_FILE, *args])
+
+
+def _attendee_up() -> int:
+    """Start Attendee. The first time (no secrets file yet, e.g. setup stopped early) it also builds the
+    images, creates .env.attendee and sets up the database, so this one command is always enough."""
+    if not Path(COMPOSE_FILE).exists():
+        print(f"Run this from the saras-ai folder ({COMPOSE_FILE} not found here).", file=sys.stderr)
+        return 1
+    if not ATTENDEE_ENV.exists() or ATTENDEE_ENV.stat().st_size == 0:
+        print("First start: preparing Attendee. This takes a few minutes, once.")
+        ATTENDEE_ENV.touch()  # so older Docker Compose versions, which insist the file exists, can run
+        if _compose("build"):
+            return 1
+        made = subprocess.run(["docker", "compose", "-f", COMPOSE_FILE, "run", "--rm", "--no-deps", "app", "python", "init_env.py"],
+                              capture_output=True, text=True)
+        if made.returncode or "=" not in made.stdout:
+            ATTENDEE_ENV.write_text("", encoding="utf-8")
+            print("Could not create Attendee's secrets (.env.attendee):\n" + (made.stderr or made.stdout), file=sys.stderr)
+            return 1
+        ATTENDEE_ENV.write_text(made.stdout.strip() + "\n", encoding="utf-8")
+        try:
+            ATTENDEE_ENV.chmod(0o600)
+        except OSError:
+            pass
+        if _compose("up", "-d", "postgres", "redis") or _compose("run", "--rm", "app", "python", "manage.py", "migrate"):
+            return 1
+    code = _compose("up", "-d")
+    if code == 0:
+        print("Attendee is running at http://localhost:8000")
+    return code
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -515,7 +548,7 @@ def main(argv: list[str] | None = None) -> int:
 def _main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "attendee":
-        return _compose("up", "-d") if args.action == "up" else _compose("down")
+        return _attendee_up() if args.action == "up" else _compose("down")
     try:
         if args.command in ("doctor", "init", "service", "update", "migrate", "backup", "restore"):
             from .local.cli import run_local_command
