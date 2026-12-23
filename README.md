@@ -32,9 +32,21 @@ Phone calls, video or an avatar, live suggestions to you, or anything outside yo
 | Thinking | Gemini Flash, paid tier | Google API |
 | Briefing | Gmail SMTP | Free |
 
+## Setup guides
+
+Step by step, from a fresh computer to Saras joining your meetings on its own, with a check at the end of each stage:
+
+| Your computer | Guide |
+| --- | --- |
+| Windows 10 or 11 | [docs/setup/windows.md](docs/setup/windows.md) |
+| macOS (Intel or Apple Silicon) | [docs/setup/mac.md](docs/setup/mac.md) |
+| Linux (and WSL) | [docs/setup/linux.md](docs/setup/linux.md) |
+
+Every account, setting and secret is listed in [OWNER-SETUP.md](OWNER-SETUP.md).
+
 ## Quick start
 
-Saras runs on your own computer, with your own accounts. Full walkthrough: `docs/quick-start.md`.
+Saras runs on your own computer, with your own accounts. Already know your way around? The short version is below; the full walkthrough is in the setup guides above.
 
 ```bash
 git clone <this repo> && cd saras-ai
@@ -47,7 +59,7 @@ saras test-call https://meet.google.com/abc-defg-hij --guest
 saras service install       # start Saras when you log in
 ```
 
-Windows (with WSL2 and Docker Desktop) and Linux are supported; macOS is best effort (Attendee's Chrome bot runs under emulation on Apple Silicon). Account guides: `docs/accounts.md`. Phone access (optional, via Tailscale): `docs/phone-access.md`. Problems: `docs/troubleshooting.md`.
+Windows, macOS and Linux are supported, and the tests run on all three. On Apple Silicon Macs, Attendee's Chrome bot runs under emulation, which may be slow. Account guides: `docs/accounts.md`. Phone access (optional, via Tailscale): `docs/phone-access.md`. Problems: `docs/troubleshooting.md`.
 
 Saras keeps your computer awake while a meeting is due within 10 minutes or under way, and emails you if a meeting was missed because the computer was off. `saras update` pulls the latest code and keeps your settings and notes; `saras backup` and `saras restore` save and bring back notes, settings and the voice-sample record (never keys). Saras never listens beyond your computer.
 

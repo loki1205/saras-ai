@@ -2,13 +2,15 @@
 
 From `git clone` to Saras attending a test Meet call. About 30 minutes, most of it waiting for Docker to build.
 
+For a full walkthrough for your system, with a check at each step, see the setup guides: [Windows](setup/windows.md) · [macOS](setup/mac.md) · [Linux](setup/linux.md).
+
 Saras runs on **your own computer**. Nothing is hosted for you and nothing is shared with the author: you bring your own accounts (see `docs/accounts.md`).
 
 | Works on | Notes |
 | --- | --- |
-| Windows 10/11 with WSL2 and Docker Desktop | Fully supported |
+| Windows 10/11 with Docker Desktop (WSL2 backend) | Fully supported |
 | Linux | Fully supported |
-| macOS | Best effort. Attendee's Chrome bot is built for Intel/AMD and runs under emulation on Apple Silicon, which can be slow; `saras doctor` warns about it |
+| macOS | Supported. On Apple Silicon, Attendee's Chrome bot is built for Intel/AMD and runs under emulation, which can be slow; `saras doctor` warns about it |
 
 ## 1. Install
 
