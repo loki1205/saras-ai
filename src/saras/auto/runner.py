@@ -37,7 +37,7 @@ class RealRunner:
         from ..brain.llm import GeminiLLM
         from ..work.prepare import prepare
 
-        llm = GeminiLLM(self.settings.require_gemini_key(), self.settings.gemini_model)
+        llm = GeminiLLM(self.settings.require_gemini_key(), self.settings.gemini_model, fallback_model=self.settings.gemini_fallback_model)
         store, reader = cli._work_sources(self.settings)
         try:
             res = await prepare(self.settings, reader, store, llm, force=force,

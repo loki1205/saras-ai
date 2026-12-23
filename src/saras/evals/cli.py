@@ -74,7 +74,7 @@ async def run_eval(args) -> int:
 async def _real(args, settings: Settings, scenarios) -> RunResult:
     from ..brain.llm import GeminiLLM
 
-    llm = GeminiLLM(settings.require_gemini_key(), settings.gemini_model)
+    llm = GeminiLLM(settings.require_gemini_key(), settings.gemini_model, fallback_model=settings.gemini_fallback_model)
     price = (settings.gemini_input_usd_per_mtok, settings.gemini_output_usd_per_mtok)
     try:
         if not args.audio:

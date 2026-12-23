@@ -24,7 +24,7 @@ from .brain import Brain
 from .cost import CostTracker, MeteredLLM
 from ..live import LiveControl, parse_chat_command, parse_spoken_command
 from .engine import Attendant
-from .guards import ChimeGuard, CommitmentChecker
+from .guards import ChimeGuard, CommitmentChecker, deferral
 from .llm import LLM
 from .record import MeetingRecord
 
@@ -67,6 +67,9 @@ class Attend:
         self.live = LiveControl(self)
         self.record_path: Path | None = None
         self._introduce_task: asyncio.Task | None = None
+        # Lines Saras says word for word, voiced once ahead of time: "I'll pass that to ..." then plays at once.
+        self._voice_cache: dict[str, list[bytes]] = {}
+        self._prefetch_task: asyncio.Task | None = None
 
     def _on_caption(self, cap: Caption) -> None:
         self._captions.append(cap)
@@ -74,10 +77,29 @@ class Attend:
             self._captions.popleft()
         self.attendant.on_caption(cap)
 
+    def _prefetch_fixed_lines(self) -> None:
+        if self._prefetch_task is None:
+            self._prefetch_task = asyncio.create_task(self._prefetch([deferral(self.settings.owner)]))
+
+    async def _prefetch(self, lines: list[str]) -> None:
+        for line in lines:
+            try:
+                chunks = [c async for c in self.speech.speak(line)]
+            except Exception as e:  # only an optimisation: the line is voiced live instead
+                log.info("could not voice %r ahead of time: %s", line, e)
+                continue
+            if chunks:
+                self._voice_cache[line] = chunks
+
+    async def _cached(self, chunks: list[bytes]):
+        for c in chunks:
+            yield c
+
     async def _say(self, text: str, on_first_audio):
         async def stream():
             first = True
-            async for chunk in self.speech.speak(text):
+            cached = self._voice_cache.get(text)
+            async for chunk in (self._cached(cached) if cached else self.speech.speak(text)):
                 if first:
                     on_first_audio()
                     first = False
@@ -100,10 +122,10 @@ class Attend:
                        asyncio.create_task(self._read_chat(chat))]
             reason = await self.session.wait_closed()
         finally:
-            for w in [*workers, self._introduce_task]:
+            for w in [*workers, self._introduce_task, self._prefetch_task]:
                 if w:
                     w.cancel()
-            await asyncio.gather(*workers, *([self._introduce_task] if self._introduce_task else []), return_exceptions=True)
+            await asyncio.gather(*workers, *[t for t in (self._introduce_task, self._prefetch_task) if t], return_exceptions=True)
             await self.attendant.shutdown()
             if self.live.paused:  # closed while paused: end the gap here
                 if self.record.pauses and self.record.pauses[-1]["end"] is None:
@@ -134,6 +156,7 @@ class Attend:
         else:  # nobody to stand in front of: now Saras may speak
             await self.attendant.set_notetaker(False)
             self.apply_mute()
+            self._prefetch_fixed_lines()
             await self.session.chat(self.settings.owner.announcement)
         watching = asyncio.create_task(self.watcher.run())
         try:
@@ -154,6 +177,7 @@ class Attend:
             await self._set_notetaker(True, f"{owner} is here, so Saras is just taking notes.")
         else:
             await self._set_notetaker(False, f"{owner} has left, so Saras is standing in again.")
+            self._prefetch_fixed_lines()
             self._introduce_task = asyncio.create_task(self.attendant.introduce())
 
     async def _set_notetaker(self, on: bool, chat_line: str) -> None:

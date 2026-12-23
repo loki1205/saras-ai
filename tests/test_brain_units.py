@@ -110,11 +110,21 @@ def test_status_is_not_a_commitment(reply):
 async def test_llm_check_catches_what_the_code_misses():
     llm = ScriptedLLM([{"commits": True}, {"commits": False}, "garbage"])
     c = CommitmentChecker(llm)
-    assert await c.commits("q", "Leave it with Ada then.") is True
-    assert await c.commits("q", "Ada fixed login.") is False
-    assert await c.commits("q", "Ada fixed login.") is False  # unreadable answer: fall back to the code check
-    assert await CommitmentChecker(None).commits("q", "Yes, by Friday.") is True
+    q = "Can Ada take the migration?"
+    assert await c.commits(q, "Leave it with Ada then.") is True
+    assert await c.commits(q, "Ada fixed login.") is False
+    assert await c.commits(q, "Ada fixed login.") is False  # unreadable answer: fall back to the code check
+    assert await CommitmentChecker(None).commits(q, "Yes, by Friday.") is True
     assert len(llm.calls) == 3
+
+
+async def test_plain_status_questions_skip_the_slow_llm_check():
+    llm = ScriptedLLM([{"commits": True}])
+    c = CommitmentChecker(llm)
+    assert await c.commits("What is Ada working on?", "Ada is on the API docs.") is False
+    assert await c.commits("Is anything blocking her?", "Ada is waiting on keys.") is False
+    assert llm.calls == []  # no second LLM request: about a second faster
+    assert await c.commits("Anything blocking her?", "Yes, by Friday.") is True  # the code check still runs
 
 
 def test_deferral_uses_owner(owner):

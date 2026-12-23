@@ -19,3 +19,15 @@ def split_sentences(text: str, max_chars: int = 300) -> list[str]:
         if part:
             out.append(part)
     return out
+
+
+def quick_start(parts: list[str], longer_than: int = 60) -> list[str]:
+    """Split a long first sentence at its first comma, so the first audio is ready sooner.
+    The voice model makes a whole piece before any of it plays: a short first piece starts the reply earlier."""
+    if not parts or len(parts[0]) <= longer_than:
+        return parts
+    first = parts[0]
+    cut = first.find(", ", 15)
+    if cut == -1 or cut > len(first) - 15:
+        return parts
+    return [first[: cut + 1].strip(), first[cut + 1 :].strip(), *parts[1:]]

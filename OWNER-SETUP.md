@@ -65,6 +65,7 @@ cd ui && npm install && npm run build && cd ..     # builds your page (Story 7),
 | `speech.idle_seconds` | The GPU scales to zero this long after the last request (default 300) | 2 |
 | `speech.modal_url` | Address of the deployed speech app; `saras warm` saves it, set only to override | 2 |
 | `brain.model` | Gemini model name (default `gemini-2.5-flash`) | 3 |
+| `brain.fallback_model` | tried at once when the main model is busy (default `gemini-flash-lite-latest`; `""` turns it off) | 3 |
 | `brain.cost_cap_usd` | Per-meeting Gemini spend cap; past it Saras only defers, and the briefing says so (default 0.50) | 3 |
 | `brain.max_chime_ins` | How many times per meeting Saras may speak up without being asked (default 3) | 3 |
 | `brain.input_usd_per_mtok`, `brain.output_usd_per_mtok` | Gemini prices per million tokens, used only for the cost estimate (defaults 0.30 and 2.50) | 3 |

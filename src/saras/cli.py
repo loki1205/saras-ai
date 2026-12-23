@@ -241,7 +241,7 @@ async def attend_url(settings: Settings, url: str, mode: JoinMode, update_path: 
 
     if not update_path.is_file():
         print(f"saras: no update at {update_path}; Saras will have nothing to report (write one, or pass --update).", file=sys.stderr)
-    llm = GeminiLLM(settings.require_gemini_key(), settings.gemini_model)
+    llm = GeminiLLM(settings.require_gemini_key(), settings.gemini_model, fallback_model=settings.gemini_fallback_model)
     store, reader = _work_sources(settings)
     try:
         context = await work_context(settings, reader, store)  # rebuilt now, as Saras joins
@@ -292,7 +292,7 @@ async def _send_briefing(settings: Settings, record_path: Path | None) -> None:
 
     if record_path is None:
         return
-    llm = GeminiLLM(settings.require_gemini_key(), settings.gemini_model)
+    llm = GeminiLLM(settings.require_gemini_key(), settings.gemini_model, fallback_model=settings.gemini_fallback_model)
     try:
         saved = await deliver(settings, record_path, llm)
     except Exception as e:  # the record stays on disk; `saras briefing resend` retries
@@ -313,7 +313,7 @@ async def _briefing(settings: Settings, args) -> int:
     llm = None
     mid = resolve(settings, args.meeting)
     if outbox.load(settings, mid) is None:
-        llm = GeminiLLM(settings.require_gemini_key(), settings.gemini_model)  # built from the record first
+        llm = GeminiLLM(settings.require_gemini_key(), settings.gemini_model, fallback_model=settings.gemini_fallback_model)  # built from the record first
     try:
         saved = await ensure_briefing(settings, mid, llm)
     finally:
@@ -349,7 +349,7 @@ async def _prepare(settings: Settings, args) -> int:
     from .work.prepare import local_now, parse_for, prepare, prepare_for
     from .brain.llm import GeminiLLM
 
-    llm = GeminiLLM(settings.require_gemini_key(), settings.gemini_model)
+    llm = GeminiLLM(settings.require_gemini_key(), settings.gemini_model, fallback_model=settings.gemini_fallback_model)
     store, reader = _work_sources(settings)
     try:
         kw = {"path": args.out, "force": args.force}

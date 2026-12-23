@@ -30,7 +30,7 @@ VOLUME = os.environ.get("SARAS_VOICE_VOLUME", "saras-voice")
 VOICE_PATH = "/voice/voice.wav"
 WHISPER_MODEL = "large-v3-turbo"
 # Shown in the logs so you can tell which version of the speech app is running.
-PROTOCOL_NOTE = "health check, v4"
+PROTOCOL_NOTE = "quick first audio, v5"
 
 
 def _download_models() -> None:
@@ -175,11 +175,11 @@ class _Engine:
     async def speak(self, text: str):
         import numpy as np
 
-        from saras.speech.sentences import split_sentences
+        from saras.speech.sentences import quick_start, split_sentences
         from saras.wav import resample
 
         prompt = VOICE_PATH if os.path.exists(VOICE_PATH) else None
-        for sentence in split_sentences(text):
+        for sentence in quick_start(split_sentences(text)):
             def make(sentence=sentence) -> bytes:
                 kwargs = {"audio_prompt_path": prompt} if prompt else {}
                 wav = self.o.tts.generate(sentence, **kwargs)

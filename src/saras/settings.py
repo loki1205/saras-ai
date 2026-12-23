@@ -51,6 +51,7 @@ class Settings:
     # brain (Story 3)
     gemini_api_key: str = field(default="", repr=False)
     gemini_model: str = "gemini-2.5-flash"
+    gemini_fallback_model: str = "gemini-flash-lite-latest"  # used at once when the main model is busy (503/429)
     meeting_cost_cap_usd: float = 0.50  # past this, Saras only defers
     max_chime_ins: int = 3
     gemini_input_usd_per_mtok: float = 0.30  # used only for the cost estimate
@@ -233,7 +234,7 @@ def load_settings(
         if key in sp:
             kwargs[attr] = cast(sp[key])
     br = data.get("brain", {})
-    for key, attr, cast in [("model", "gemini_model", str), ("cost_cap_usd", "meeting_cost_cap_usd", float),
+    for key, attr, cast in [("model", "gemini_model", str), ("fallback_model", "gemini_fallback_model", str), ("cost_cap_usd", "meeting_cost_cap_usd", float),
                             ("max_chime_ins", "max_chime_ins", int),
                             ("input_usd_per_mtok", "gemini_input_usd_per_mtok", float),
                             ("output_usd_per_mtok", "gemini_output_usd_per_mtok", float)]:

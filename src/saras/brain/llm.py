@@ -11,7 +11,9 @@ import aiohttp
 
 
 class LLMError(Exception):
-    pass
+    def __init__(self, message: str = "", retryable: bool = False):
+        super().__init__(message)
+        self.retryable = retryable  # busy, overloaded or timed out: another model may answer
 
 
 @dataclass(frozen=True)
@@ -36,11 +38,32 @@ class GeminiLLM(LLM):
     ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 
     def __init__(self, api_key: str, model: str = "gemini-2.5-flash", timeout: float = 20.0,
-                 session: aiohttp.ClientSession | None = None):
+                 session: aiohttp.ClientSession | None = None, fallback_model: str = ""):
         self._key, self.model, self._timeout = api_key, model, timeout
+        self.fallback_model = fallback_model if fallback_model != model else ""
         self._session = session
 
     async def complete(self, system: str, prompt: str, *, max_tokens: int = 500) -> LLMResult:
+        """Busy or down (429, 5xx, timeout)? Try the fallback model at once rather than staying silent."""
+        try:
+            return await self._complete(self.model, system, prompt, max_tokens)
+        except LLMError as e:
+            if not self.fallback_model or not e.retryable:
+                raise
+            from ..logs import log
+            log.warning("%s; trying %s", e, self.fallback_model)
+            return await self._complete(self.fallback_model, system, prompt, max_tokens)
+
+    async def _complete(self, model: str, system: str, prompt: str, max_tokens: int) -> LLMResult:
+        try:
+            return await self._post(model, system, prompt, max_tokens, thinking_off=True)
+        except LLMError as e:
+            # Some newer models reject a thinking budget of 0: ask again with their default setting.
+            if "400" in str(e) and "think" in str(e).lower():
+                return await self._post(model, system, prompt, max_tokens, thinking_off=False)
+            raise
+
+    async def _post(self, model: str, system: str, prompt: str, max_tokens: int, thinking_off: bool) -> LLMResult:
         if self._session is None:
             self._session = aiohttp.ClientSession()
         body = {
@@ -50,21 +73,22 @@ class GeminiLLM(LLM):
                 "responseMimeType": "application/json",
                 "temperature": 0.2,
                 "maxOutputTokens": max_tokens,
-                "thinkingConfig": {"thinkingBudget": 0},  # replies must be fast
             },
         }
+        if thinking_off:
+            body["generationConfig"]["thinkingConfig"] = {"thinkingBudget": 0}  # replies must be fast
         try:
             async with self._session.post(
-                self.ENDPOINT.format(model=self.model), json=body,
+                self.ENDPOINT.format(model=model), json=body,
                 headers={"x-goog-api-key": self._key},
                 timeout=aiohttp.ClientTimeout(total=self._timeout),
             ) as r:
                 data = await r.json(content_type=None)
                 if r.status >= 400:
                     msg = (data.get("error") or {}).get("message", "") if isinstance(data, dict) else ""
-                    raise LLMError(f"Gemini returned {r.status}: {msg[:200]}")
+                    raise LLMError(f"Gemini returned {r.status}: {msg[:200]}", retryable=r.status == 429 or r.status >= 500)
         except (aiohttp.ClientError, TimeoutError) as e:
-            raise LLMError(f"Gemini request failed: {type(e).__name__}") from e
+            raise LLMError(f"Gemini request failed: {type(e).__name__}", retryable=True) from e
         try:
             text = "".join(p.get("text", "") for p in data["candidates"][0]["content"]["parts"])
         except (KeyError, IndexError, TypeError) as e:

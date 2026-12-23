@@ -145,3 +145,21 @@ async def test_speak_anyway_keeps_saras_speaking_with_the_owner_there(fake, make
     assert not any("just taking notes" in c for c in fake.last_bot.chats)
     await att.session.close("test over")
     await asyncio.wait_for(run, 5)
+
+
+async def test_fixed_lines_are_voiced_ahead_and_replayed_from_the_cache(fake, make_adapter, tmp_path):
+    a = await make_adapter()
+    speech = FakeSpeechService([], sentence_ms=200)
+    att = make(a, tmp_path, speech)
+    await att._prefetch(["I'll pass that to Ada Example."])
+    assert att._voice_cache["I'll pass that to Ada Example."]
+    played = []
+    seen = []
+
+    async def say(stream):
+        async for c in stream:
+            played.append(c)
+    att.session.say = say  # type: ignore[method-assign]
+    await att._say("I'll pass that to Ada Example.", lambda: seen.append(1))
+    assert played == att._voice_cache["I'll pass that to Ada Example."] and seen == [1]
+    assert speech.spoken.count("I'll pass that to Ada Example.") == 1  # voiced once, played from the cache

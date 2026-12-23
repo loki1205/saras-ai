@@ -473,3 +473,14 @@ def test_health_check_spots_an_old_version_by_its_number(tmp_path):
 
     with pytest.raises(gpu.StaleVersion):
         asyncio.run(gpu.check_health(_health_settings(tmp_path), "wss://x.modal.run/ws", get=get))
+
+
+def test_quick_start_splits_a_long_first_sentence_at_a_comma():
+    from saras.speech.sentences import quick_start
+    long = "Yesterday, Loknath finished the login fix and reviewed the two open pull requests for the API."
+    assert quick_start([long, "Next."]) == [long, "Next."]  # its only comma is too near the start
+    s = "Today Loknath is on the API docs, and he is also watching the deploy closely this afternoon."
+    assert quick_start([s]) == ["Today Loknath is on the API docs,", "and he is also watching the deploy closely this afternoon."]
+    assert quick_start(["Short one."]) == ["Short one."]
+    assert quick_start(["No comma anywhere in this fairly long sentence that keeps going on and on."]) == \
+        ["No comma anywhere in this fairly long sentence that keeps going on and on."]

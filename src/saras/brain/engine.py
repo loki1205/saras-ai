@@ -70,6 +70,7 @@ class Attendant:
         self._stop_asked = False
         self._speak_clock = 0.0
         self._since: dict[str, float] = {}
+        self._stages: dict[float, dict[str, float]] = {}  # per reply, keyed by when the utterance ended: for the timing log
         self._names = re.compile(r"\b(?:%s)\b" % "|".join(re.escape(n) for n in owner.display_names or (owner.name,)), re.I)
 
     def is_self(self, speaker: str) -> bool:
@@ -200,6 +201,10 @@ class Attendant:
             return
         self._barge.clear()
         self._gap_u = u
+        loop = asyncio.get_running_loop()
+        stages = self._stages.setdefault(ended_at, {})
+        stages["heard"] = loop.time() - ended_at  # transcription and speaker matching
+        t_think = loop.time()
         state = BrainState(self.chime.left, self.update_given)
         decision = asyncio.create_task(self.brain.decide(self.record, state))
         try:
@@ -210,6 +215,7 @@ class Attendant:
             except TimeoutError:
                 pass
             d = await decision
+            stages["think"] = loop.time() - t_think
         finally:
             self._gap_u = None
             if not decision.done():
@@ -234,7 +240,10 @@ class Attendant:
                 log.info("chime-in blocked: %s", why)
                 return
             reply = self.chime.trim(reply)
-        if await self.checker.commits(u.text, reply, self.update):
+        t_check = asyncio.get_running_loop().time()
+        commits = await self.checker.commits(u.text, reply, self.update)
+        self._stages.setdefault(ended_at, {})["check"] = asyncio.get_running_loop().time() - t_check
+        if commits:
             if d.action is Action.CHIME_IN:
                 log.info("chime-in dropped: it would commit the owner to something")
                 return
@@ -316,3 +325,9 @@ class Attendant:
         said.interrupted = handle.stopped
         if first and ended_at is not None:
             said.latency_s = round(first[0] - ended_at, 3)
+            st = self._stages.pop(ended_at, {})
+            known = sum(st.values())
+            log.info("reply timing: transcribe %.1fs, think %.1fs, check %.1fs, voice %.1fs, total %.1fs",
+                     st.get("heard", 0), st.get("think", 0), st.get("check", 0), max(0.0, said.latency_s - known), said.latency_s)
+        if len(self._stages) > 50:
+            self._stages.clear()

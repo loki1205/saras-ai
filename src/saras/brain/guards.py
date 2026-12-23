@@ -69,6 +69,18 @@ Answer {"commits": true} if the reply accepts, agrees to or promises ANY deadlin
 Answer {"commits": false} otherwise. Reply with JSON only."""
 
 
+# A question that could ask the owner to take something on. Only then is the slower LLM check worth its
+# second or so: a reply to "what is he working on?" cannot promise anything the code check would miss.
+REQUEST_WORDS = re.compile(
+    r"\b(can|could|will|would|shall|able|by|until|before|finish|finished|deliver|ship|commit|promise|deadline|eta|"
+    r"take|handle|pick|own|review|look|help|ready|done|when|tomorrow|today|tonight|week|eod|end of|monday|tuesday|"
+    r"wednesday|thursday|friday|saturday|sunday|agree|ok|okay|sure|please|estimate|estimates|timeline|how long|need|needs|want|assign|cover|asap|soon|later|next)\b", re.I)
+
+
+def looks_like_request(question: str) -> bool:
+    return bool(REQUEST_WORDS.search(question))
+
+
 def looks_like_commitment(reply: str) -> bool:
     text = SAFE.sub("", reply)
     return any(p.search(text) for p in COMMITMENT_PATTERNS)
@@ -84,7 +96,7 @@ class CommitmentChecker:
     async def commits(self, question: str, reply: str, update: str = "") -> bool:
         if looks_like_commitment(reply):
             return True  # strict on purpose: a wrongly deferred status costs little, a promise costs a lot
-        if self.llm is None:
+        if self.llm is None or not looks_like_request(question):
             return False
         return await self._ask(question, reply, update, default=False)
 
