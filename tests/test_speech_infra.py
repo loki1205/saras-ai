@@ -392,7 +392,7 @@ def test_health_check_waits_then_succeeds(tmp_path, monkeypatch):
     from saras.speech import gpu
     real_sleep = asyncio.sleep
     monkeypatch.setattr(gpu.asyncio, "sleep", lambda *_: real_sleep(0))
-    answers = [(0, "ClientConnectorError"), (500, "boom"), (200, json.dumps({"ready": True, "version": "v3"}))]
+    answers = [(0, "ClientConnectorError"), (500, "boom"), (200, json.dumps({"ready": True, "version": gpu.expected_version()}))]
     seen = []
 
     async def get(url, headers):
@@ -435,6 +435,41 @@ def test_health_check_spots_an_old_version(tmp_path):
 
     async def get(url, headers):
         return 404, '{"detail":"Not Found"}'
+
+    with pytest.raises(gpu.StaleVersion):
+        asyncio.run(gpu.check_health(_health_settings(tmp_path), "wss://x.modal.run/ws", get=get))
+
+
+def test_modal_app_route_type_hints_are_real_objects():
+    # With postponed annotations FastAPI cannot resolve Request/WebSocket imported inside web(), and treats
+    # them as required query parameters: every request then fails with 422 (and the websocket with 500).
+    from pathlib import Path
+    src = (Path(__file__).parents[1] / "src/saras/speech/modal_app.py").read_text(encoding="utf-8")
+    assert "from __future__ import annotations\n" not in src
+
+
+def test_fastapi_resolves_routes_defined_like_the_modal_app():
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+
+    def web():
+        from fastapi import FastAPI, Request
+        api = FastAPI()
+
+        @api.get("/health")
+        def health(request: Request):
+            return {"ok": request.url.path}
+        return api
+
+    assert TestClient(web()).get("/health").json() == {"ok": "/health"}
+
+
+def test_health_check_spots_an_old_version_by_its_number(tmp_path):
+    import asyncio, json
+    from saras.speech import gpu
+
+    async def get(url, headers):
+        return 200, json.dumps({"ready": True, "version": "health check, v0"})
 
     with pytest.raises(gpu.StaleVersion):
         asyncio.run(gpu.check_health(_health_settings(tmp_path), "wss://x.modal.run/ws", get=get))

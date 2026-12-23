@@ -114,6 +114,15 @@ async def warm(
     return url
 
 
+def expected_version() -> str:
+    """PROTOCOL_NOTE of the speech app in this checkout (read from the source: importing it needs Modal)."""
+    from pathlib import Path
+
+    src = (Path(__file__).parent / "modal_app.py").read_text(encoding="utf-8")
+    m = re.search(r'^PROTOCOL_NOTE = "([^"]+)"', src, re.M)
+    return m.group(1) if m else ""
+
+
 def health_url(ws_url: str) -> str:
     return re.sub(r"/ws$", "", re.sub(r"^ws", "http", ws_url, count=1)) + "/health"
 
@@ -138,6 +147,8 @@ async def check_health(s: Settings, ws_url: str, timeout: float = 900, get=None)
             status, text = 0, f"{type(e).__name__}: {e}"
         if status == 200:
             body = json.loads(text)
+            if expected_version() and body.get("version") != expected_version():
+                raise StaleVersion(f"the running speech app is {body.get('version')}, not {expected_version()}")
             if body.get("ready"):
                 log.info("models loaded (%s)", body.get("version", "?"))
                 return
@@ -150,7 +161,7 @@ async def check_health(s: Settings, ws_url: str, timeout: float = 900, get=None)
         if loop.time() > deadline:
             raise ModalError(f"The speech app did not become ready in {int(timeout)} s (last answer: HTTP {status}: "
                              f"{redact(text[:300], s.secrets)}). Run `saras cool`, then try again.")
-        if status == 404 and "Not Found" in text:
+        if (status == 404 and "Not Found" in text) or status == 422:
             # Our own app answered, but a version without /health: an old container is still running.
             raise StaleVersion("an older version of the speech app is still running")
         if status == 404:

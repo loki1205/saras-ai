@@ -12,7 +12,9 @@ variables set at deploy time (see saras.speech.gpu.modal_env):
 The voice sample lives only in the private volume (`saras voice set`), never in the image.
 """
 
-from __future__ import annotations
+# No `from __future__ import annotations` here: FastAPI reads the type hints of the routes below (Request,
+# WebSocket), which are imported inside web(). As strings it cannot resolve them, so it took `socket` and
+# `request` for query parameters and refused every connection (the HTTP 500 and 422 errors).
 
 import asyncio
 import io
@@ -28,7 +30,7 @@ VOLUME = os.environ.get("SARAS_VOICE_VOLUME", "saras-voice")
 VOICE_PATH = "/voice/voice.wav"
 WHISPER_MODEL = "large-v3-turbo"
 # Shown in the logs so you can tell which version of the speech app is running.
-PROTOCOL_NOTE = "health check, v3"
+PROTOCOL_NOTE = "health check, v4"
 
 
 def _download_models() -> None:
