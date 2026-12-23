@@ -212,12 +212,16 @@ def make_speech(settings: Settings, local: bool):
     if local:
         from .speech.local import LocalSpeechService
 
-        return LocalSpeechService()
+        svc = LocalSpeechService()
+        svc.languages = settings.languages
+        return svc
     from .speech.budget import UsageLog
     from .speech.client import ModalSpeechService
 
     usage = UsageLog.for_settings(settings)
-    return ModalSpeechService(gpu.saved_url(settings), settings.speech_secret, on_activity=usage.activity)
+    svc = ModalSpeechService(gpu.saved_url(settings), settings.speech_secret, on_activity=usage.activity)
+    svc.languages = settings.languages
+    return svc
 
 
 async def _echo_call(settings: Settings, args) -> int:

@@ -28,9 +28,9 @@ GPU = os.environ.get("SARAS_GPU", "T4")
 IDLE = int(os.environ.get("SARAS_GPU_IDLE_SECONDS", "300"))
 VOLUME = os.environ.get("SARAS_VOICE_VOLUME", "saras-voice")
 VOICE_PATH = "/voice/voice.wav"
-WHISPER_MODEL = "large-v3-turbo"
+WHISPER_MODEL = os.environ.get("SARAS_WHISPER_MODEL", "large-v3-turbo")
 # Shown in the logs so you can tell which version of the speech app is running.
-PROTOCOL_NOTE = "quick first audio, v5"
+PROTOCOL_NOTE = "language and name hints, v6"
 
 
 def _download_models() -> None:
@@ -58,6 +58,7 @@ image = (
     # but CTranslate2 only finds them through the library path.
     .env({"LD_LIBRARY_PATH": "/usr/local/lib/python3.12/site-packages/nvidia/cublas/lib:"
                              "/usr/local/lib/python3.12/site-packages/nvidia/cudnn/lib"})
+    .env({"SARAS_WHISPER_MODEL": WHISPER_MODEL})  # the container loads the model this image downloaded
     .run_function(_download_models)
     .add_local_python_source("saras")
 )
@@ -159,15 +160,25 @@ class _Engine:
     def __init__(self, owner: Speech):
         self.o = owner
 
-    async def transcribe(self, pcm: bytes):
+    async def transcribe(self, pcm: bytes, languages=None, prompt=None):
+        from saras.speech.hints import choose_language
         from saras.speech.types import Transcription
+
+        langs = list(languages or [])
 
         def run() -> Transcription:
             import numpy as np
 
             audio = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768
-            # language=None: detected automatically for every utterance
-            segments, info = self.o.whisper.transcribe(audio, language=None, vad_filter=False, beam_size=1)
+            seconds = len(audio) / 16000
+            opts = dict(vad_filter=False, beam_size=1, initial_prompt=prompt or None, condition_on_previous_text=False)
+            # One language listed, or too short to guess: no guessing at all.
+            first = choose_language("", None, langs, seconds) if (len(langs) == 1 or (langs and seconds < 1.0)) else None
+            segments, info = self.o.whisper.transcribe(audio, language=first, **opts)
+            if not first and langs:  # Whisper guessed: keep it only if it is one of the listed languages
+                lang = choose_language(info.language, getattr(info, "all_language_probs", None), langs, seconds)
+                if lang:
+                    segments, info = self.o.whisper.transcribe(audio, language=lang, **opts)
             return Transcription(" ".join(s.text.strip() for s in segments).strip(), info.language)
 
         return await asyncio.to_thread(run)

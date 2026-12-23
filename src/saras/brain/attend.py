@@ -233,8 +233,16 @@ class Attend:
             prev = fut
         await asyncio.gather(*pending, return_exceptions=True)
 
+    def _set_name_prompt(self) -> None:
+        """Tell Whisper which names to expect (the owner and everyone in the call): helps with accents."""
+        if hasattr(self.speech, "prompt"):
+            from ..speech.hints import name_prompt
+            o = self.settings.owner
+            self.speech.prompt = name_prompt([o.name, *o.display_names], self._others())
+
     def _on_pause(self, early_id: int, pcm: bytes) -> None:
         """The speaker paused: start transcribing now, while the segmenter waits to be sure the turn is over."""
+        self._set_name_prompt()
         self._early[early_id] = asyncio.ensure_future(self.speech.transcribe(pcm))
         for k in [k for k in self._early if k < early_id - 20]:  # keep only recent ones
             self._early.pop(k).cancel()
@@ -243,6 +251,7 @@ class Attend:
         early = self._early.pop(seg.early, None) if seg.early is not None else None
         if early is not None:
             return await early
+        self._set_name_prompt()
         return await self.speech.transcribe(seg.pcm)
 
     def _others(self) -> list[str]:

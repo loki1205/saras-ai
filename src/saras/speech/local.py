@@ -46,10 +46,23 @@ class LocalSpeechService(SpeechService):
             self._kokoro = KPipeline(lang_code="a")  # American English
         return self._kokoro
 
-    async def transcribe(self, pcm: bytes) -> Transcription:
+    languages: tuple[str, ...] = ()
+    prompt = ""
+
+    async def transcribe(self, pcm: bytes, languages=None, prompt=None) -> Transcription:
+        from .hints import choose_language
+
+        langs = list(languages or self.languages)
+        hint = prompt or self.prompt or None
+
         def run() -> Transcription:
             audio = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768
-            segments, info = self._load_whisper().transcribe(audio, language=None, beam_size=1)
+            model = self._load_whisper()
+            first = choose_language("", None, langs, len(audio) / 16000) if len(langs) == 1 or len(audio) < 16000 else None
+            segments, info = model.transcribe(audio, language=first, beam_size=1, initial_prompt=hint)
+            lang = choose_language(info.language, getattr(info, "all_language_probs", None), langs, len(audio) / 16000) if not first else None
+            if lang:
+                segments, info = model.transcribe(audio, language=lang, beam_size=1, initial_prompt=hint)
             return Transcription(" ".join(s.text.strip() for s in segments).strip(), info.language)
 
         return await asyncio.to_thread(run)

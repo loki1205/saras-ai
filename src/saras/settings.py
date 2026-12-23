@@ -48,6 +48,8 @@ class Settings:
     monthly_limit_usd: float = 25.0
     gpu_idle_seconds: int = 300
     voice_volume: str = "saras-voice"
+    languages: tuple[str, ...] = ()  # e.g. ("en", "hi"): stops Whisper guessing other languages for accented English
+    whisper_model: str = "large-v3-turbo"  # "large-v3": more accurate with accents, a little slower
     # brain (Story 3)
     gemini_api_key: str = field(default="", repr=False)
     gemini_model: str = "gemini-2.5-flash"
@@ -232,9 +234,12 @@ def load_settings(
     for key, attr, cast in [("gpu", "gpu", str), ("gpu_hourly_usd", "gpu_hourly_usd", float),
                             ("monthly_limit_usd", "monthly_limit_usd", float),
                             ("idle_seconds", "gpu_idle_seconds", int), ("modal_url", "modal_url", str),
-                            ("voice_volume", "voice_volume", str)]:
+                            ("voice_volume", "voice_volume", str), ("whisper_model", "whisper_model", str)]:
         if key in sp:
             kwargs[attr] = cast(sp[key])
+    if "languages" in sp:
+        langs = sp["languages"]
+        kwargs["languages"] = tuple(str(x).strip().lower() for x in ([langs] if isinstance(langs, str) else langs) if str(x).strip())
     br = data.get("brain", {})
     for key, attr, cast in [("model", "gemini_model", str), ("fallback_model", "gemini_fallback_model", str), ("cost_cap_usd", "meeting_cost_cap_usd", float),
                             ("max_chime_ins", "max_chime_ins", int),

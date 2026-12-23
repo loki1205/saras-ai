@@ -34,3 +34,18 @@ saras usage       # this month's estimated spend
 ## Live tests
 
 `pytest -m live tests/test_speech_live.py` needs `MODAL_TOKEN_ID`, `SARAS_SPEECH_SECRET`, `SARAS_TEST_VOICE`, `SARAS_TEST_MEET_URL`, a warm GPU, and `SARAS_TEST_CLIPS` (a folder with `en.wav`, `hi.wav`, `ta.wav`, `no.wav`). They are skipped otherwise.
+
+
+## Accents and languages
+
+Whisper guesses the language of every line. On short lines in accented English (Indian English, for one) it can
+guess Portuguese or Japanese and then write nonsense. List the languages your meetings use under `[speech]`:
+
+```toml
+languages = ["en", "hi"]
+```
+
+One language: Whisper never guesses. Several: its guess is kept only if it is one of them, otherwise the likeliest
+listed one is used; lines shorter than a second use the first. Saras also tells Whisper the names of everyone in
+the call, so names come out right more often. For more accuracy with accents set `whisper_model = "large-v3"`
+(a little slower; `saras warm` rebuilds the speech app once). Meet's own captions are only used for who said what.

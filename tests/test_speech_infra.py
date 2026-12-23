@@ -484,3 +484,61 @@ def test_quick_start_splits_a_long_first_sentence_at_a_comma():
     assert quick_start(["Short one."]) == ["Short one."]
     assert quick_start(["No comma anywhere in this fairly long sentence that keeps going on and on."]) == \
         ["No comma anywhere in this fairly long sentence that keeps going on and on."]
+
+
+# --- language and name hints ---------------------------------------------------------------------------------
+
+def test_choose_language_keeps_whisper_to_the_listed_languages():
+    from saras.speech.hints import choose_language
+    probs = [("pt", 0.5), ("en", 0.3), ("hi", 0.2)]
+    assert choose_language("pt", probs, [], 3.0) is None  # nothing listed: any language
+    assert choose_language("pt", probs, ["en"], 3.0) == "en"
+    assert choose_language("pt", probs, ["en", "hi"], 3.0) == "en"  # the likeliest listed one
+    assert choose_language("hi", probs, ["en", "hi"], 3.0) is None  # its own guess is allowed: keep it
+    assert choose_language("ja", probs, ["en", "hi"], 0.6) == "en"  # too short to trust a guess
+
+
+def test_name_prompt_lists_the_people_once():
+    from saras.speech.hints import name_prompt
+    assert name_prompt(["Ada Example", "Ada"], ["Divya Kandhasamy", "Saras (Ada's AI assistant)", "ada"]) == \
+        "Standup meeting with Ada Example, Ada, Divya Kandhasamy and Saras."
+
+
+async def test_hints_travel_with_the_transcription_request():
+    import asyncio, json
+    from saras.speech.protocol import serve
+    from saras.speech.types import Transcription
+
+    got = {}
+
+    class Svc:
+        async def transcribe(self, pcm, **hints):
+            got.update(hints)
+            return Transcription("hi", "en")
+
+        async def speak(self, text):
+            if False:
+                yield b""
+
+    msgs = [json.dumps({"type": "transcribe", "id": 1, "audio": "", "languages": ["en", "hi"], "prompt": "Standup with Ada."})]
+    out = []
+
+    async def receive():
+        if msgs:
+            return msgs.pop()
+        await asyncio.sleep(0.1)  # let the job run before the connection closes
+        return None
+
+    async def send(m):
+        out.append(m)
+
+    await serve(receive, send, Svc())
+    assert got == {"languages": ["en", "hi"], "prompt": "Standup with Ada."}
+
+
+def test_languages_setting_is_read(tmp_path):
+    from saras.settings import load_settings
+    cfg = tmp_path / "saras.toml"
+    cfg.write_text('[owner]\nname = "Ada"\n[speech]\nlanguages = ["EN", "hi"]\nwhisper_model = "large-v3"\n', encoding="utf-8")
+    s = load_settings(str(cfg))
+    assert s.languages == ("en", "hi") and s.whisper_model == "large-v3"

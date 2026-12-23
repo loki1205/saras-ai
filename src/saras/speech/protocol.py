@@ -4,7 +4,7 @@ One websocket per meeting, authenticated with a shared secret in the `X-Saras-Se
 (`Authorization: Bearer <secret>` is also accepted, but Modal's proxy uses that header for its own tokens).
 All messages are JSON text; audio is base64 16-bit mono PCM at 16 kHz.
 
-  client -> server  {"type":"transcribe","id":N,"audio":b64}
+  client -> server  {"type":"transcribe","id":N,"audio":b64[,"languages":["en","hi"],"prompt":"..."]}
                     {"type":"speak","id":N,"text":"..."}
                     {"type":"cancel","id":N}
   server -> client  {"type":"transcript","id":N,"text":"...","language":"en"}
@@ -65,9 +65,9 @@ async def serve(
         async with send_lock:
             await send(json.dumps(msg))
 
-    async def do_transcribe(i: int, audio: bytes) -> None:
+    async def do_transcribe(i: int, audio: bytes, hints: dict) -> None:
         try:
-            t = await service.transcribe(audio)
+            t = await (service.transcribe(audio, **hints) if hints else service.transcribe(audio))
             await reply(type="transcript", id=i, text=t.text, language=t.language)
         except asyncio.CancelledError:
             raise
@@ -97,7 +97,8 @@ async def serve(
                 await reply(type="error", id=0, message="bad message")
                 continue
             if kind == "transcribe":
-                jobs[i] = asyncio.create_task(do_transcribe(i, base64.b64decode(msg["audio"])))
+                hints = {k: msg[k] for k in ("languages", "prompt") if msg.get(k)}
+                jobs[i] = asyncio.create_task(do_transcribe(i, base64.b64decode(msg["audio"]), hints))
             elif kind == "speak":
                 jobs[i] = asyncio.create_task(do_speak(i, msg["text"]))
             elif kind == "cancel":

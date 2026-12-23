@@ -64,6 +64,8 @@ cd ui && npm install && npm run build && cd ..     # builds your page (Story 7),
 | `speech.gpu_hourly_usd` | GPU price per hour, used only for that estimate (T4 default 0.59) | 2 |
 | `speech.idle_seconds` | The GPU scales to zero this long after the last request (default 300) | 2 |
 | `speech.modal_url` | Address of the deployed speech app; `saras warm` saves it, set only to override | 2 |
+| `speech.languages` | languages your meetings use, e.g. `["en", "hi"]`: stops accented English being taken for another language (default `[]` = any) | 3 |
+| `speech.whisper_model` | `large-v3-turbo` (default) or `large-v3` (better with accents, a little slower) | 3 |
 | `brain.model` | Gemini model name (default `gemini-2.5-flash`) | 3 |
 | `brain.fallback_model` | tried at once when the main model is busy (default `gemini-flash-lite-latest`; `""` turns it off) | 3 |
 | `brain.quick_answers` | standup questions (update, today, yesterday, blockers) answered at once from `update.md`, and requests deferred at once (default `true`) | 3 |

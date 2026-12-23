@@ -37,6 +37,8 @@ class ModalSpeechService(SpeechService):
         self.url, self.secret = url, secret
         self.connect_timeout, self.request_timeout = connect_timeout, request_timeout
         self.on_activity = on_activity
+        self.languages: tuple[str, ...] = ()  # languages to expect (helps accented English); empty: any
+        self.prompt = ""  # names to expect, set by the meeting as people join
         self._http: aiohttp.ClientSession | None = None
         self._ws: aiohttp.ClientWebSocketResponse | None = None
         self._reader: asyncio.Task | None = None
@@ -102,7 +104,12 @@ class ModalSpeechService(SpeechService):
         return m
 
     async def transcribe(self, pcm: bytes) -> Transcription:
-        i, q = await self._request({"type": "transcribe", "audio": b64(pcm)})
+        msg = {"type": "transcribe", "audio": b64(pcm)}
+        if self.languages:
+            msg["languages"] = list(self.languages)
+        if self.prompt:
+            msg["prompt"] = self.prompt
+        i, q = await self._request(msg)
         try:
             m = await self._next(q)
             return Transcription(m["text"], m["language"])
