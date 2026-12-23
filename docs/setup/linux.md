@@ -38,10 +38,12 @@ Saras runs on **your own computer** with **your own accounts**; nothing is share
 3. **Get the code and run setup:**
 
     ```bash
-    git clone https://github.com/loknath-mishra/saras-ai.git
+    git clone https://github.com/<owner>/saras-ai.git
     cd saras-ai
     ./setup.sh
     ```
+
+    Replace `<owner>` with the account the repo lives under: copy the whole address from the green **Code** button on the repo's GitHub page.
 
     Setup checks the tools, installs Saras, builds Attendee (this is the slow part), builds the review page, and creates your `.env` and `saras.toml`. It is safe to run again; if it says something is MISSING, install that and run it again.
 
