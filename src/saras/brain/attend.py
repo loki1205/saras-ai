@@ -88,6 +88,26 @@ class Attend:
             self._captions.popleft()
         self.attendant.on_caption(cap)
 
+    def refresh(self, update: str | None = None, context: str | None = None) -> None:
+        """New update or notes during the meeting (`saras note`, `saras prepare`): use them from now on."""
+        if update is not None and update != self.attendant.update:
+            self.attendant.update = update
+            self.attendant.brain.update = update
+            if self.router is not None:
+                from ..work.update import CANCELLED_UPDATE
+                from .quick import from_update
+                self.quick_answers = from_update(update, CANCELLED_UPDATE)
+                self.attendant.quick_answers = self.quick_answers
+                self.router.answers = self.quick_answers
+                if self._prefetch_task is not None:  # standing in already: voice the new clips now
+                    missing = [t for t in self.quick_answers.lines() if t not in self._voice_cache]
+                    self._prefetch_task = asyncio.create_task(self._prefetch(missing))
+            self.attendant.update_given = False  # a new update can be given again
+            log.info("update changed during the meeting: Saras uses the new one from now on")
+        if context is not None and context != self.attendant.brain.context:
+            self.attendant.brain.context = context
+            log.info("notes or work context changed during the meeting: Saras uses them from now on")
+
     def _prefetch_fixed_lines(self) -> None:
         if self._prefetch_task is None:
             lines = [deferral(self.settings.owner)]

@@ -12,7 +12,7 @@ import tempfile
 from pathlib import Path
 
 from .control import ControlServer, NoCurrentCall, call_control
-from .logs import setup_logging
+from .logs import log, setup_logging
 from .meet import GoogleMeetAdapter
 from .session import CallSession, format_caption
 from .settings import ConfigError, Settings, load_settings
@@ -268,6 +268,7 @@ async def attend_url(settings: Settings, url: str, mode: JoinMode, update_path: 
                     speak_anyway=speak_anyway)
     if on_start:
         on_start(attend)
+    watching = asyncio.create_task(_watch_changes(settings, attend, update_path))
     control = ControlServer(attend.session, settings, live=attend.live)  # `saras pause`, `resume`, `stop-notes`, `leave`
     await control.start(url)
     if signals:
@@ -279,11 +280,52 @@ async def attend_url(settings: Settings, url: str, mode: JoinMode, update_path: 
         await asyncio.shield(attend.session.close("interrupted"))
         raise
     finally:
+        watching.cancel()
         await control.stop()
         await adapter.client.close()
         clear_cancel(update_path)  # a cancelled update applied to this meeting only
     await _send_briefing(settings, attend.record_path)
     return attend
+
+
+def _mtimes(paths) -> tuple:
+    out = []
+    for p in paths:
+        try:
+            out.append(Path(p).stat().st_mtime_ns)
+        except OSError:
+            out.append(0)
+    return tuple(out)
+
+
+async def _watch_changes(settings: Settings, attend, update_path: Path, every_s: float = 3.0) -> None:
+    """While in the meeting: pick up a new update.md (`saras prepare`, an edit) or new notes (`saras note`)."""
+    from .work.prepare import work_context
+    from .work.update import spoken_update
+
+    db = Path(settings.notes_db)
+    notes_files = [db, db.with_name(db.name + "-wal")]
+    upd_files = [update_path, update_path.with_name(update_path.name + ".cancelled")]
+    seen_upd, seen_notes = _mtimes(upd_files), _mtimes(notes_files)
+    while True:
+        await asyncio.sleep(every_s)
+        try:
+            now_upd, now_notes = _mtimes(upd_files), _mtimes(notes_files)
+            if now_upd != seen_upd:
+                seen_upd = now_upd
+                attend.refresh(update=spoken_update(update_path))
+            if now_notes != seen_notes:
+                seen_notes = now_notes
+                store, reader = _work_sources(settings)
+                try:
+                    attend.refresh(context=await work_context(settings, reader, store))
+                finally:
+                    store.close()
+                    await _close_reader(reader)
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:  # never break the meeting over this
+            log.warning("could not reload the update or notes: %s", e)
 
 
 async def _attend(settings: Settings, args) -> int:

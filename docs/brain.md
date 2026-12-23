@@ -31,3 +31,4 @@ Standups ask the same few things, so Saras answers those without waiting for Gem
 
 The clips are your own update word for word, so they cannot promise anything. English only; other languages go the normal way. Turn them off with `quick_answers = false` (and the short acknowledgement with `quick_acknowledge = false`) under `[brain]` in `saras.toml`. Each reply logs a `reply timing` line, and quick ones log `quick answer (...)`.
 - **Try it by typing:** `saras chat` runs a pretend standup in the terminal: type lines like `Divya: Saras, what's the update?` and see what Saras would say and how long it took. Only Gemini is used (no meeting, GPU or voice).
+- **Changes during the meeting:** a new `update.md` (`saras prepare`, or an edit) or a new note (`saras note`) is picked up within a few seconds, without rejoining. New quick-answer clips are voiced at once.

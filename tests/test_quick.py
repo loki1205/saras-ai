@@ -108,3 +108,48 @@ async def test_a_standup_question_is_answered_from_the_ready_clip_without_the_ll
     assert att.attendant.update_given
     # the update question never went to the brain: its prompts only ever end with the first line
     assert not any(p.rstrip().endswith("Ada, your update?") for _, p in llm.calls if "## Transcript" in p)
+
+
+async def test_a_new_update_during_the_meeting_is_used_from_then_on(fake, make_adapter, tmp_path):
+    a = await make_adapter()
+    settings = dataclasses.replace(a.settings, quick_answers=True)
+    speech = FakeSpeechService([], sentence_ms=50)
+    att = Attend(a, speech, ScriptedLLM(), settings, update=UPDATE, meetings_dir=tmp_path / "m")
+    att._prefetch_task = asyncio.create_task(asyncio.sleep(0))  # as if Saras were already standing in
+    att.attendant.update_given = True
+    new = "Yesterday: Ada shipped the release.\nToday: Ada is on holiday prep.\nBlockers: none"
+    att.refresh(update=new, context="Note: demo on Friday.")
+    await att._prefetch_task
+    assert att.attendant.update == new and att.attendant.brain.update == new
+    assert att.router.answers.today == "Today, Ada is on holiday prep."
+    assert "Today, Ada is on holiday prep." in att._voice_cache  # the new clip is voiced at once
+    assert att.attendant.brain.context == "Note: demo on Friday." and not att.attendant.update_given
+
+
+async def test_the_watcher_notices_update_and_note_changes(tmp_path, settings, monkeypatch):
+    import os
+    from saras import cli
+
+    upd = tmp_path / "update.md"
+    upd.write_text("Today: one thing.\n", encoding="utf-8")
+    calls = []
+
+    class Att:
+        def refresh(self, update=None, context=None):
+            calls.append((update, context))
+
+    async def fake_context(*a, **k):
+        return "ctx"
+
+    monkeypatch.setattr("saras.work.prepare.work_context", fake_context)
+    task = asyncio.create_task(cli._watch_changes(settings, Att(), upd, every_s=0.05))
+    await asyncio.sleep(0.1)
+    upd.write_text("Today: another thing.\n", encoding="utf-8")
+    os.utime(upd, ns=(upd.stat().st_atime_ns, upd.stat().st_mtime_ns + 10**9))
+    await asyncio.sleep(0.2)
+    settings.notes_db.parent.mkdir(parents=True, exist_ok=True)
+    settings.notes_db.write_bytes(b"x")
+    await asyncio.sleep(0.2)
+    task.cancel()
+    assert any(u and "another thing" in u for u, _ in calls)
+    assert any(c == "ctx" for _, c in calls)
