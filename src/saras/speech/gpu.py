@@ -87,17 +87,77 @@ async def warm(
     speech_state_file(s).write_text(json.dumps({"url": url}), encoding="utf-8")
     usage.start()
     log.info("GPU container starting (%s)", s.gpu)
-    if wait_ready is not None:
-        await wait_ready(url)  # type: ignore[misc]
-    else:
-        await _wait_ready(s, url)
+    try:
+        if wait_ready is not None:
+            await wait_ready(url)  # type: ignore[misc]
+        else:
+            await _wait_ready(s, url)
+    except ModalError:
+        log.info("stopping the GPU container so it does not keep billing")
+        try:
+            await cool(s, cli)
+        except Exception:  # pragma: no cover - the original error matters more
+            pass
+        raise
     usage.activity()
     return url
+
+
+def health_url(ws_url: str) -> str:
+    return re.sub(r"/ws$", "", re.sub(r"^ws", "http", ws_url, count=1)) + "/health"
+
+
+async def check_health(s: Settings, ws_url: str, timeout: float = 900, get=None) -> None:
+    """Wait for GET /health on the speech app. Raises ModalError with the app's own error if loading failed.
+
+    Plain HTTP, so a failure comes back in words rather than as a bare "HTTP 500" on the websocket.
+    `get(url, headers)` returns (status, text); replaced in tests.
+    """
+    from .protocol import SECRET_HEADER
+
+    get = get or _http_get
+    url = health_url(ws_url)
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + timeout
+    log.info("waiting for the GPU container to load the models (2-5 minutes on a cold start)")
+    while True:
+        try:
+            status, text = await get(url, {SECRET_HEADER: s.speech_secret})
+        except Exception as e:  # network hiccup, or the container is still starting
+            status, text = 0, f"{type(e).__name__}: {e}"
+        if status == 200:
+            body = json.loads(text)
+            if body.get("ready"):
+                log.info("models loaded (%s)", body.get("version", "?"))
+                return
+            raise ModalError("The speech app started, but loading the models failed:\n"
+                             + redact(str(body.get("error") or "unknown error"), s.secrets)
+                             + "\n\nThe GPU container has been stopped. Paste the lines above to get it fixed.")
+        if status == 401:
+            raise ModalError("The speech app refused Saras's secret. Run `saras warm` again so Modal gets the "
+                             "SARAS_SPEECH_SECRET from your .env.")
+        if loop.time() > deadline:
+            raise ModalError(f"The speech app did not become ready in {int(timeout)} s (last answer: HTTP {status}: "
+                             f"{redact(text[:300], s.secrets)}). Run `saras cool`, then try again.")
+        if status == 404:
+            log.info("speech app still starting (HTTP 404: an older version without /health may be running)")
+        else:
+            log.info("speech app not ready yet (%s), retrying", f"HTTP {status}: {text[:150]}" if status else text[:150])
+        await asyncio.sleep(5)
+
+
+async def _http_get(url: str, headers: dict[str, str]) -> tuple[int, str]:
+    import aiohttp
+
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=300)) as http:
+        async with http.get(url, headers=headers) as r:
+            return r.status, await r.text()
 
 
 async def _wait_ready(s: Settings, url: str) -> None:
     from .client import ModalSpeechService
 
+    await check_health(s, url)
     svc = ModalSpeechService(url, s.speech_secret, connect_timeout=600)
     try:
         await svc._connect()

@@ -342,3 +342,56 @@ def test_why_refused_never_reveals_the_secret():
     assert "does not match" in why_refused({"x-saras-secret": "nope"}, "s3cret")
     assert "no SARAS_SPEECH_SECRET" in why_refused({}, "")
     assert "s3cret" not in why_refused({"x-saras-secret": "nope"}, "s3cret")
+
+
+# --- GET /health, checked by `saras warm` before the websocket -------------------------------------------------
+
+def _health_settings(tmp_path):
+    from types import SimpleNamespace
+    return SimpleNamespace(speech_secret="s3cret-value", secrets=["s3cret-value"])
+
+
+def test_health_url_from_ws_url():
+    from saras.speech.gpu import health_url
+    assert health_url("wss://me--saras-speech-speech-web.modal.run/ws") == "https://me--saras-speech-speech-web.modal.run/health"
+
+
+def test_health_check_waits_then_succeeds(tmp_path, monkeypatch):
+    import asyncio, json
+    from saras.speech import gpu
+    real_sleep = asyncio.sleep
+    monkeypatch.setattr(gpu.asyncio, "sleep", lambda *_: real_sleep(0))
+    answers = [(0, "ClientConnectorError"), (500, "boom"), (200, json.dumps({"ready": True, "version": "v3"}))]
+    seen = []
+
+    async def get(url, headers):
+        seen.append(headers)
+        return answers.pop(0)
+
+    asyncio.run(gpu.check_health(_health_settings(tmp_path), "wss://x.modal.run/ws", get=get))
+    assert not answers and seen[0] == {"X-Saras-Secret": "s3cret-value"}
+
+
+def test_health_check_reports_the_load_error_without_the_secret(tmp_path):
+    import asyncio, json
+    import pytest
+    from saras.speech import gpu
+
+    async def get(url, headers):
+        return 200, json.dumps({"ready": False, "error": "RuntimeError: Library libcublas.so.12 is not found s3cret-value"})
+
+    with pytest.raises(gpu.ModalError) as e:
+        asyncio.run(gpu.check_health(_health_settings(tmp_path), "wss://x.modal.run/ws", get=get))
+    assert "libcublas" in str(e.value) and "s3cret-value" not in str(e.value)
+
+
+def test_health_check_refused_secret(tmp_path):
+    import asyncio
+    import pytest
+    from saras.speech import gpu
+
+    async def get(url, headers):
+        return 401, '{"error": "unauthorized"}'
+
+    with pytest.raises(gpu.ModalError, match="secret"):
+        asyncio.run(gpu.check_health(_health_settings(tmp_path), "wss://x.modal.run/ws", get=get))

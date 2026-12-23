@@ -18,6 +18,7 @@ import asyncio
 import io
 import os
 import time
+import traceback
 
 import modal
 
@@ -27,7 +28,7 @@ VOLUME = os.environ.get("SARAS_VOICE_VOLUME", "saras-voice")
 VOICE_PATH = "/voice/voice.wav"
 WHISPER_MODEL = "large-v3-turbo"
 # Shown in the logs so you can tell which version of the speech app is running.
-PROTOCOL_NOTE = "secret via X-Saras-Secret, v2"
+PROTOCOL_NOTE = "health check, v3"
 
 
 def _download_models() -> None:
@@ -51,6 +52,10 @@ image = (
     .apt_install("ffmpeg", "libsndfile1")
     # setuptools<82: perth (Chatterbox's watermarker) imports pkg_resources, removed in setuptools 82
     .pip_install("faster-whisper>=1.1", "chatterbox-tts", "fastapi[standard]", "numpy", "torchaudio", "setuptools<82")
+    # faster-whisper (CTranslate2) needs CUDA's cuBLAS and cuDNN. torch already installs them as pip packages,
+    # but CTranslate2 only finds them through the library path.
+    .env({"LD_LIBRARY_PATH": "/usr/local/lib/python3.12/site-packages/nvidia/cublas/lib:"
+                             "/usr/local/lib/python3.12/site-packages/nvidia/cudnn/lib"})
     .run_function(_download_models)
     .add_local_python_source("saras")
 )
@@ -70,36 +75,67 @@ voice_volume = modal.Volume.from_name(VOLUME, create_if_missing=True)
 class Speech:
     @modal.enter()
     def load(self) -> None:
-        import numpy as np  # noqa: F401
-        import torch
-        from chatterbox.tts_turbo import ChatterboxTurboTTS
-        from faster_whisper import WhisperModel
-
-        self.whisper = WhisperModel(WHISPER_MODEL, device="cuda", compute_type="float16")
-        self.tts = ChatterboxTurboTTS.from_pretrained(device="cuda")
-        self.torch = torch
+        # Never raise here: a crash while loading only shows up as "HTTP 500" on your computer. Keep the
+        # error instead, so GET /health can report it and `saras warm` can print it.
+        self.load_error = None
         self.last_activity = time.monotonic()
-        print(f"saras-speech: models loaded, ready ({PROTOCOL_NOTE})", flush=True)
+        try:
+            import numpy as np
+            import torch
+            from chatterbox.tts_turbo import ChatterboxTurboTTS
+            from faster_whisper import WhisperModel
+
+            self.torch = torch
+            self.whisper = WhisperModel(WHISPER_MODEL, device="cuda", compute_type="float16")
+            # One second of silence: makes the GPU libraries load now, so a missing one fails here, not mid-meeting.
+            list(self.whisper.transcribe(np.zeros(16000, dtype=np.float32), language="en")[0])
+            self.tts = ChatterboxTurboTTS.from_pretrained(device="cuda")
+            print(f"saras-speech: models loaded, ready ({PROTOCOL_NOTE})", flush=True)
+        except Exception:
+            self.load_error = traceback.format_exc()[-3000:]
+            print(f"saras-speech: LOADING FAILED ({PROTOCOL_NOTE}):\n{self.load_error}", flush=True)
 
     @modal.asgi_app()
     def web(self):
-        from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+        from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
+        from fastapi.responses import JSONResponse
 
         from saras.speech.protocol import SECRET_HEADER, check_secret, serve, why_refused
 
         api = FastAPI()
         engine = _Engine(self)
 
+        def _authorized(headers) -> bool:
+            given = headers.get(SECRET_HEADER.lower()) or headers.get("authorization")
+            return check_secret(given, os.environ.get("SARAS_SPEECH_SECRET", ""))
+
+        @api.get("/health")
+        def health(request: Request):
+            # Plain HTTP, checked by `saras warm` before the websocket: reports a loading error in words.
+            if not _authorized(request.headers):
+                return JSONResponse({"ready": False, "error": "unauthorized"}, status_code=401)
+            return {"ready": self.load_error is None, "error": self.load_error, "version": PROTOCOL_NOTE}
+
         @api.websocket("/ws")
         async def ws(socket: WebSocket) -> None:
-            secret = os.environ.get("SARAS_SPEECH_SECRET", "")
-            given = socket.headers.get(SECRET_HEADER.lower()) or socket.headers.get("authorization")
+            try:
+                await _ws(socket)
+            except WebSocketDisconnect:
+                pass
+            except Exception:
+                print(f"saras-speech: websocket handler crashed:\n{traceback.format_exc()[-3000:]}", flush=True)
+                raise
+
+        async def _ws(socket: WebSocket) -> None:
             # Header names only, never values: enough to see whether the secret header arrived.
             print(f"saras-speech: connection attempt, headers: {sorted(socket.headers.keys())}", flush=True)
-            if not check_secret(given, secret):
-                print(f"saras-speech: refused a connection: {why_refused(socket.headers, secret)}", flush=True)
+            if not _authorized(socket.headers):
+                print(f"saras-speech: refused a connection: {why_refused(socket.headers, os.environ.get('SARAS_SPEECH_SECRET', ''))}", flush=True)
                 # A reason string is required: Modal cannot send a close whose reason is None.
                 await socket.close(code=1008, reason="unauthorized")
+                return
+            if self.load_error is not None:
+                await socket.close(code=1011, reason="models failed to load; see GET /health")
                 return
             await socket.accept()
             print("saras-speech: connection accepted", flush=True)
