@@ -28,7 +28,17 @@ services:
     <<: *attendee
     ports:
       - "127.0.0.1:8000:8000"
-    command: python manage.py runserver 0.0.0.0:8000
+    # Attendee's API only accepts wss:// for the realtime audio websocket (bots/serializers.py), assuming it streams
+    # over the internet. Saras's audio server is on this same computer (ws://host.docker.internal), so allow ws:// too.
+    # Only that one check changes; the bot itself already connects to ws:// fine. Attendee is pinned, so the edit
+    # always applies; if it ever does not, the log says so.
+    command:
+      - sh
+      - -c
+      - >-
+        sed -i 's#startswith("wss://")#startswith(("wss://", "ws://"))#' bots/serializers.py &&
+        (grep -q 'startswith(("wss://", "ws://"))' bots/serializers.py || echo "SARAS WARNING: could not allow ws:// audio URLs; bots will be refused") &&
+        exec python manage.py runserver 0.0.0.0:8000
     entrypoint: []
 
   worker:
