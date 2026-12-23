@@ -147,7 +147,7 @@ async def check_health(s: Settings, ws_url: str, timeout: float = 900, get=None)
             status, text = 0, f"{type(e).__name__}: {e}"
         if status == 200:
             body = json.loads(text)
-            if expected_version() and body.get("version") != expected_version():
+            if expected_version() and body.get("version") and body["version"] != expected_version():
                 raise StaleVersion(f"the running speech app is {body.get('version')}, not {expected_version()}")
             if body.get("ready"):
                 log.info("models loaded (%s)", body.get("version", "?"))
