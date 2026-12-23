@@ -110,19 +110,25 @@ Listening and your cloned voice run on a GPU in your own Modal account, inside i
 
     ```bash
     saras init --only voice
-    saras voice test "Hi, I am Saras."
     ```
 
-    The check rejects a sample that is too short, too quiet or distorted. The sample is stored only in your private Modal volume.
-6. **Try it in a call.** Start your test meeting again, then:
+    Give the path of the file itself (dragging it into the window pastes it). The check rejects a sample that is too short, too quiet or distorted. The sample is stored only in your private Modal volume.
+6. **Start the speech app and hear your voice:**
 
     ```bash
     saras warm
+    saras voice test "Hi, I am Saras."
+    ```
+
+    `saras warm` starts the GPU; the first time it also sets up the speech app in your Modal account, which takes a few minutes.
+7. **Try it in a call.** Start your test meeting again, then:
+
+    ```bash
     saras echo-call https://meet.google.com/abc-defg-hij --guest
     ```
 
-    `saras warm` starts the GPU; the first time it also sets up the speech app, which takes a few minutes. Admit Saras, talk, then say **"Saras, repeat that"**.
-7. **Stop the GPU** when done: `saras cool`. (It also stops by itself 5 minutes after the last use.)
+    Admit Saras, talk, then say **"Saras, repeat that"**.
+8. **Stop the GPU** when done: `saras cool`. (It also stops by itself 5 minutes after the last use.)
 
 No Modal account? `saras attend ... --local` runs speech on your computer with a generic voice (install it with `pip install -e ".[local]"`). It is slower and not your voice.
 

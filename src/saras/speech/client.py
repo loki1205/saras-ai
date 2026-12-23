@@ -24,7 +24,7 @@ class ModalSpeechService(SpeechService):
     def __init__(self, url: str, secret: str, connect_timeout: float = 300.0, request_timeout: float = 120.0,
                  on_activity=None):
         if not url:
-            raise SpeechError("No Modal URL known. Run `saras warm` first (or set [speech] modal_url).")
+            raise SpeechError("The speech app is not running yet. Run `saras warm` first: it sets up the speech app in your Modal account (a few minutes the first time) and starts the GPU. Then try again. (Or use --local for a generic voice on this computer.)")
         if not secret:
             raise SpeechError("SARAS_SPEECH_SECRET is not set. Put it in .env (see docs/speech.md).")
         self.url, self.secret = url, secret
