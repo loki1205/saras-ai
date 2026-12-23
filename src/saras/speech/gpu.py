@@ -24,6 +24,10 @@ class ModalError(RuntimeError):
     pass
 
 
+class StaleVersion(ModalError):
+    """An older copy of the speech app is still running and answering instead of the new one."""
+
+
 @dataclass
 class CliResult:
     code: int
@@ -88,10 +92,17 @@ async def warm(
     usage.start()
     log.info("GPU container starting (%s)", s.gpu)
     try:
-        if wait_ready is not None:
-            await wait_ready(url)  # type: ignore[misc]
-        else:
-            await _wait_ready(s, url)
+        try:
+            await _wait(s, url, wait_ready)
+        except StaleVersion:
+            # Stopping the app ends the old container; deploying again starts the new version.
+            log.info("an older version of the speech app is still running: stopping it and starting the new one")
+            await cool(s, cli)
+            res = await asyncio.to_thread(cli, ["deploy", "-m", APP_MODULE], modal_env(s))
+            if res.code != 0:
+                raise ModalError("modal deploy failed:\n" + redact(res.output.strip()[-1500:], s.secrets))
+            UsageLog.for_settings(s).start()
+            await _wait(s, url, wait_ready)
     except ModalError:
         log.info("stopping the GPU container so it does not keep billing")
         try:
@@ -139,6 +150,9 @@ async def check_health(s: Settings, ws_url: str, timeout: float = 900, get=None)
         if loop.time() > deadline:
             raise ModalError(f"The speech app did not become ready in {int(timeout)} s (last answer: HTTP {status}: "
                              f"{redact(text[:300], s.secrets)}). Run `saras cool`, then try again.")
+        if status == 404 and "Not Found" in text:
+            # Our own app answered, but a version without /health: an old container is still running.
+            raise StaleVersion("an older version of the speech app is still running")
         if status == 404:
             log.info("speech app answered HTTP 404 at %s: %s", url, text[:150].strip())
         else:
@@ -152,6 +166,13 @@ async def _http_get(url: str, headers: dict[str, str]) -> tuple[int, str]:
     async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=300)) as http:
         async with http.get(url, headers=headers) as r:
             return r.status, await r.text()
+
+
+async def _wait(s: Settings, url: str, wait_ready) -> None:
+    if wait_ready is not None:
+        await wait_ready(url)
+    else:
+        await _wait_ready(s, url)
 
 
 async def _wait_ready(s: Settings, url: str) -> None:

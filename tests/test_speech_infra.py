@@ -210,6 +210,37 @@ async def test_warm_deploys_records_session_and_saves_url(gpu_settings):
     assert UsageLog.for_settings(gpu_settings).month_usage().sessions == 1
 
 
+async def test_warm_replaces_an_old_running_version(gpu_settings):
+    calls, waits = [], []
+
+    def cli(args, env):
+        calls.append(args[:2])
+        return gpu.CliResult(0, "Created web function web => https://ada--saras-speech-speech-web.modal.run\n")
+
+    async def ready(url):
+        waits.append(url)
+        if len(waits) == 1:
+            raise gpu.StaleVersion("old")
+
+    await gpu.warm(gpu_settings, cli, wait_ready=ready)
+    assert calls == [["deploy", "-m"], ["app", "stop"], ["deploy", "-m"]] and len(waits) == 2
+
+
+async def test_warm_stops_the_gpu_when_loading_fails(gpu_settings):
+    calls = []
+
+    def cli(args, env):
+        calls.append(args[:2])
+        return gpu.CliResult(0, "https://ada--saras-speech-speech-web.modal.run")
+
+    async def ready(url):
+        raise gpu.ModalError("loading the models failed")
+
+    with pytest.raises(gpu.ModalError):
+        await gpu.warm(gpu_settings, cli, wait_ready=ready)
+    assert calls[-1] == ["app", "stop"]
+
+
 async def test_warm_refuses_when_month_estimate_reached(gpu_settings):
     u = UsageLog.for_settings(gpu_settings)
     now = time.time()
@@ -394,4 +425,16 @@ def test_health_check_refused_secret(tmp_path):
         return 401, '{"error": "unauthorized"}'
 
     with pytest.raises(gpu.ModalError, match="secret"):
+        asyncio.run(gpu.check_health(_health_settings(tmp_path), "wss://x.modal.run/ws", get=get))
+
+
+def test_health_check_spots_an_old_version(tmp_path):
+    import asyncio
+    import pytest
+    from saras.speech import gpu
+
+    async def get(url, headers):
+        return 404, '{"detail":"Not Found"}'
+
+    with pytest.raises(gpu.StaleVersion):
         asyncio.run(gpu.check_health(_health_settings(tmp_path), "wss://x.modal.run/ws", get=get))
