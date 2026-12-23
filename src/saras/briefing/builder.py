@@ -183,5 +183,5 @@ async def build_briefing(record: MeetingRecord, llm: LLM, settings: Settings) ->
     if any(p.get("owner_present") for p in record.presence):
         notes.append(f"{record.owner or 'You'} was in this meeting, so Saras only took notes while {record.owner or 'you'} was there.")
     notes.extend(control_notes(record))
-    said = [SaidLine(s.kind, s.text, s.reason, s.at, s.interrupted) for s in record.said]
+    said = [SaidLine(s.kind, s.text, s.reason, s.at, s.interrupted) for s in record.said if s.kind != "acknowledge"]
     return Briefing(meeting_title(record), merge_needs(record, extra, glosses), summary, said, actions, footer, notes)

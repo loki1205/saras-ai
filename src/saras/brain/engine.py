@@ -53,6 +53,8 @@ class Attendant:
         self.self_names = {n.casefold() for n in (self_names or set())} | {"saras"}
         self.gap_s, self.pause_s, self.pause_timeout_s, self.interrupt_s = gap_s, pause_s, pause_timeout_s, interrupt_s
         self.update_given = False
+        self.quick_answers = None  # QuickAnswers, set by the pipeline
+        self.acknowledgement = "Let me check."
         self.introduced = False
         self._intro_spoken = False
         self.paused = False  # the owner paused Saras: no speech, nothing recorded
@@ -70,6 +72,7 @@ class Attendant:
         self._stop_asked = False
         self._speak_clock = 0.0
         self._since: dict[str, float] = {}
+        self.spoke_until = -1e9  # recording time when Saras last stopped speaking (its own echo comes after)
         self._stages: dict[float, dict[str, float]] = {}  # per reply, keyed by when the utterance ended: for the timing log
         self._names = re.compile(r"\b(?:%s)\b" % "|".join(re.escape(n) for n in owner.display_names or (owner.name,)), re.I)
 
@@ -104,14 +107,17 @@ class Attendant:
             self.record.interruptions += 1
             self._handle.stop()
 
-    def on_utterance(self, u: Utterance, ended_at: float | None = None, listen_only: bool = False) -> asyncio.Task | None:
+    def on_utterance(self, u: Utterance, ended_at: float | None = None, listen_only: bool = False,
+                     acknowledged: bool = False) -> asyncio.Task | None:
         """A finished utterance. Saras's own voice (or an unknown speaker while she talks) is only logged.
         While paused nothing is kept at all."""
         if self.paused:
             return None
         self.record.add_utterance(u)
         self._trim()
-        if listen_only or self.is_self(u.speaker) or (self._speaking and u.speaker == UNKNOWN) or self.notetaker:
+        if listen_only or self.is_self(u.speaker) or self.notetaker:
+            return None
+        if self._speaking and u.speaker == UNKNOWN and not acknowledged:  # most likely Saras's own voice
             return None
         if self._task and not self._task.done():
             self._task.cancel()
@@ -192,6 +198,34 @@ class Attendant:
         """Saras always says who it is before anything else, even when a reply is ready before the
         introduction's pause comes (seen on Windows, whose coarser timers let a reply win the race)."""
         return kind != "introduction" and self.introduced and not self._intro_spoken
+
+    def can_answer_now(self) -> bool:
+        return not (self.notetaker or self.paused or self._speaking or self.cost.capped)
+
+    def quick(self, kind: str, text: str, speaker: str, ended_at: float) -> bool:
+        """Answer at once from what is ready (see quick.py). Returns True if Saras is now answering this line."""
+        if not self.can_answer_now():
+            return False
+        if kind == "defer":
+            item = text.strip()
+            entry = Deferred(item, speaker, "commitment_request")
+            self.record.deferred.append(entry)
+            self.record.requests.append(entry)
+            log.info("quick deferral (request) from %s: %s", speaker, item)
+            self._spawn(self._speak(deferral(self.owner), "defer", item, ended_at))
+            return True
+        if kind == "acknowledge":
+            log.info("quick acknowledgement for %s", speaker)
+            self._spawn(self._speak(self.acknowledgement, "acknowledge", "", ended_at))
+            return False  # the real answer still comes from the brain
+        answer = self.quick_answers.get(kind) if self.quick_answers else ""
+        if not answer:
+            return False
+        if kind == "update":
+            self.update_given = True
+        log.info("quick answer (%s) for %s", kind, speaker)
+        self._spawn(self._speak(answer, "speak", f"quick: {kind}", ended_at))
+        return True
 
     async def _respond(self, u: Utterance, ended_at: float) -> None:
         if self.cost.capped:
@@ -322,6 +356,7 @@ class Attendant:
         finally:
             self._speaking = False
             self._handle = None
+            self.spoke_until = self.clock()
         said.interrupted = handle.stopped
         if first and ended_at is not None:
             said.latency_s = round(first[0] - ended_at, 3)

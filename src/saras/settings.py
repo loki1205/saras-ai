@@ -54,6 +54,8 @@ class Settings:
     gemini_fallback_model: str = "gemini-flash-lite-latest"  # used at once when the main model is busy (503/429)
     meeting_cost_cap_usd: float = 0.50  # past this, Saras only defers
     max_chime_ins: int = 3
+    quick_answers: bool = True  # standup questions answered at once from the update, voiced ahead of time
+    quick_acknowledge: bool = True  # a short "Let me check." while the full answer is worked out
     gemini_input_usd_per_mtok: float = 0.30  # used only for the cost estimate
     gemini_output_usd_per_mtok: float = 2.50
     # work context (Story 4)
@@ -236,6 +238,7 @@ def load_settings(
     br = data.get("brain", {})
     for key, attr, cast in [("model", "gemini_model", str), ("fallback_model", "gemini_fallback_model", str), ("cost_cap_usd", "meeting_cost_cap_usd", float),
                             ("max_chime_ins", "max_chime_ins", int),
+                            ("quick_answers", "quick_answers", bool), ("quick_acknowledge", "quick_acknowledge", bool),
                             ("input_usd_per_mtok", "gemini_input_usd_per_mtok", float),
                             ("output_usd_per_mtok", "gemini_output_usd_per_mtok", float)]:
         if key in br:

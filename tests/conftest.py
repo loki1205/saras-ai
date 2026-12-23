@@ -29,6 +29,7 @@ def settings(owner, tmp_path):
         join_timeout_seconds=5,
         state_dir=tmp_path / "state",
         recordings_dir=tmp_path / "rec",
+        quick_answers=False,  # most tests exercise the brain; quick answers have their own tests (test_quick.py)
     )
 
 

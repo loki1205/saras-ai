@@ -18,3 +18,15 @@
 **Output.** At the end of every meeting a `MeetingRecord` JSON (transcript with speakers, what Saras said and why, deferred questions, requests, interruptions, cost) is written to `~/.saras/meetings/`. Story 5 builds the briefing from it. Every LLM request logs its tokens and estimated cost.
 
 **Pipeline note.** The pipeline is plain asyncio built on Story 1's adapter and Story 2's VAD and speech service, the same way `echo-call` is. Pipecat itself is not used (see the pull request).
+
+
+## Fast replies
+
+Standups ask the same few things, so Saras answers those without waiting for Gemini or the voice model:
+
+- **Voiced ahead.** As soon as Saras starts standing in, it voices your update from `update.md` (all of it, and the Yesterday, Today and Blockers lines on their own), the deferral ("I'll pass that to ...") and "Let me check.".
+- **Recognised from the words.** A line about you (your name, "Saras", or he/his/him while no one else is named) that asks for your update, today, yesterday or blockers plays the matching clip at once. A request ("can he finish this by Friday?") gets the deferral at once and is logged in the briefing.
+- **Everything else** about you gets "Let me check." straight away, then the brain's real answer.
+- **Transcribed early.** Transcription starts at the first short pause (100 ms), while Saras waits the 400 ms that tell it the turn is over, so the text is usually ready the moment the turn ends.
+
+The clips are your own update word for word, so they cannot promise anything. English only; other languages go the normal way. Turn them off with `quick_answers = false` (and the short acknowledgement with `quick_acknowledge = false`) under `[brain]` in `saras.toml`. Each reply logs a `reply timing` line, and quick ones log `quick answer (...)`.

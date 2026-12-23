@@ -248,7 +248,7 @@ async def _aiter(items):
 def attribute(scn: Scenario, mix: Mix, attend: Attend, controls: list[tuple[str, float]], adapter: ScenarioAdapter,
               res: ScenarioResult) -> None:
     """Turn what Saras did (by stream time) into the action at each marked point."""
-    said = [s for s in attend.record.said if s.kind != "introduction"]
+    said = [s for s in attend.record.said if s.kind not in ("introduction", "acknowledge")]
     ends = [e for _, e in mix.spans]
     owner = eval_owner(scn)
     for i, ln in enumerate(scn.script):

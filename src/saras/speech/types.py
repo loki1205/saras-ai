@@ -20,6 +20,7 @@ class SpeechSegment:
     pcm: bytes  # 16 kHz mono 16-bit
     start: float
     end: float
+    early: int | None = None  # id of an early transcription that already covers all of this speech
 
 
 @dataclass(frozen=True)

@@ -6,7 +6,7 @@ use (needs the `local`/`vad` extras), a simple energy detector in tests.
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from typing import Protocol
 
 import numpy as np
@@ -59,8 +59,15 @@ class SileroDetector:
 class VadSegmenter:
     def __init__(self, detector: VoiceDetector | None = None, threshold: float = 0.5,
                  end_silence_ms: int = 400, min_speech_ms: int = 200, pad_ms: int = 100,
-                 max_utterance_s: float = 30.0):
+                 max_utterance_s: float = 30.0, early_pause_ms: int = 100,
+                 on_pause: Callable[[int, bytes], None] | None = None):
+        """on_pause(id, pcm): called as soon as a speaker pauses (early_pause_ms of silence), with the speech
+        so far, so it can be transcribed while the segmenter waits to be sure the turn has ended. If the turn
+        does end there, the segment carries `early=id`: that transcription covers it."""
         self.detector = detector or EnergyDetector()
+        self.on_pause = on_pause
+        self.early_windows = max(1, round(early_pause_ms / 1000 / WINDOW_S))
+        self._early_id = 0
         self.threshold = threshold
         self.end_windows = max(1, round(end_silence_ms / 1000 / WINDOW_S))
         self.min_windows = max(1, round(min_speech_ms / 1000 / WINDOW_S))
@@ -78,6 +85,7 @@ class VadSegmenter:
         self._silence = 0
         self._speech_windows = 0
         self._in_speech = False
+        self._early: int | None = None  # the early transcription that is still valid for this utterance
 
     def feed(self, frame: AudioFrame) -> list[SpeechSegment]:
         """Add a frame; return any utterances that finished."""
@@ -119,8 +127,14 @@ class VadSegmenter:
         if speech:
             self._speech_windows += 1
             self._silence = 0
+            self._early = None  # they kept talking: the early transcription is missing words now
         else:
             self._silence += 1
+            if (self.on_pause is not None and self._silence == self.early_windows
+                    and self._speech_windows >= self.min_windows and self._silence < self.end_windows):
+                self._early_id += 1
+                self._early = self._early_id
+                self.on_pause(self._early, self._trimmed_pcm())
         if self._silence >= self.end_windows or len(self._windows) >= self.max_windows:
             if self._speech_windows >= self.min_windows:
                 return self._emit(t + WINDOW_S)
@@ -128,11 +142,18 @@ class VadSegmenter:
             self.detector.reset()
         return None
 
-    def _emit(self, end_s: float) -> SpeechSegment:
+    def _trimmed(self) -> list[bytes]:
         # drop trailing silence beyond the padding
         trim = max(0, self._silence - self.pad_windows)
-        windows = self._windows[: len(self._windows) - trim] if trim else self._windows
-        seg = SpeechSegment(b"".join(windows), self._speech_start_s, self._speech_start_s + len(windows) * WINDOW_S)
+        return self._windows[: len(self._windows) - trim] if trim else self._windows
+
+    def _trimmed_pcm(self) -> bytes:
+        return b"".join(self._trimmed())
+
+    def _emit(self, end_s: float) -> SpeechSegment:
+        windows = self._trimmed()
+        seg = SpeechSegment(b"".join(windows), self._speech_start_s, self._speech_start_s + len(windows) * WINDOW_S,
+                            early=self._early)
         self._reset_state()
         self.detector.reset()
         return seg

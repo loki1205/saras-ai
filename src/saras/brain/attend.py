@@ -23,7 +23,7 @@ from ..types import AudioFrame, Caption, JoinMode
 from .brain import Brain
 from .cost import CostTracker, MeteredLLM
 from ..live import LiveControl, parse_chat_command, parse_spoken_command
-from .engine import Attendant
+from .engine import Attendant, introduction
 from .guards import ChimeGuard, CommitmentChecker, deferral
 from .llm import LLM
 from .record import MeetingRecord
@@ -45,6 +45,9 @@ class Attend:
                  **engine_options):
         self.adapter, self.speech, self.settings = adapter, speech, settings
         self.segmenter = segmenter or VadSegmenter()
+        self.segmenter.on_pause = self._on_pause
+        self._early: dict[int, asyncio.Future] = {}
+        self.router = None  # quick answers: set below once the update is known
         self.caption_wait = caption_wait
         self.meetings_dir = meetings_dir or settings.state_dir / "meetings"
         self.record = MeetingRecord(owner=settings.owner.name, title=title)
@@ -65,6 +68,14 @@ class Attend:
             self_names={settings.owner.bot_display_name}, update=update, clock=lambda: self.clock_s,
             on_control=self._spoken_control, **engine_options)
         self.live = LiveControl(self)
+        if settings.quick_answers:
+            from ..work.update import CANCELLED_UPDATE
+            from .quick import Router, from_update
+            self.quick_answers = from_update(update, CANCELLED_UPDATE)
+            self.attendant.quick_answers = self.quick_answers
+            self.router = Router(settings.owner, self.quick_answers, acknowledge=settings.quick_acknowledge)
+        else:
+            self.quick_answers = None
         self.record_path: Path | None = None
         self._introduce_task: asyncio.Task | None = None
         # Lines Saras says word for word, voiced once ahead of time: "I'll pass that to ..." then plays at once.
@@ -79,7 +90,14 @@ class Attend:
 
     def _prefetch_fixed_lines(self) -> None:
         if self._prefetch_task is None:
-            self._prefetch_task = asyncio.create_task(self._prefetch([deferral(self.settings.owner)]))
+            lines = [deferral(self.settings.owner)]
+            if self.router is not None:
+                if self.router.acknowledge:
+                    lines.append(self.attendant.acknowledgement)
+                lines += self.quick_answers.lines()
+            if not self.attendant._intro_spoken:
+                lines.insert(0, introduction(self.settings.owner))
+            self._prefetch_task = asyncio.create_task(self._prefetch(lines))
 
     async def _prefetch(self, lines: list[str]) -> None:
         for line in lines:
@@ -215,25 +233,58 @@ class Attend:
             prev = fut
         await asyncio.gather(*pending, return_exceptions=True)
 
+    def _on_pause(self, early_id: int, pcm: bytes) -> None:
+        """The speaker paused: start transcribing now, while the segmenter waits to be sure the turn is over."""
+        self._early[early_id] = asyncio.ensure_future(self.speech.transcribe(pcm))
+        for k in [k for k in self._early if k < early_id - 20]:  # keep only recent ones
+            self._early.pop(k).cancel()
+
+    async def _transcribe(self, seg: SpeechSegment):
+        early = self._early.pop(seg.early, None) if seg.early is not None else None
+        if early is not None:
+            return await early
+        return await self.speech.transcribe(seg.pcm)
+
+    def _others(self) -> list[str]:
+        try:
+            return [p.name for p in self.adapter.participants() if not p.is_self]
+        except Exception:
+            return []
+
     async def _handle(self, seg: SpeechSegment, prev: asyncio.Future | None, done: asyncio.Future, cut: float) -> None:
         try:
+            t0 = asyncio.get_running_loop().time()
             try:
-                tr = await self.speech.transcribe(seg.pcm)
+                tr = await self._transcribe(seg)
             except Exception as e:
                 log.warning("transcription failed: %s", e)
                 return
             if not tr.text.strip():
                 return
+            text = tr.text.strip()
+            stt_s = asyncio.get_running_loop().time() - t0
+            # Answer at once from what is ready, before waiting for captions or for earlier lines: only when
+            # Saras is not talking and this is not the tail of its own voice.
+            answered = acked = False
+            if (self.router is not None and seg.start > self.attendant.spoke_until + 0.3
+                    and self.attendant.can_answer_now() and not parse_spoken_command(text)):
+                kind = self.router.route(text, self._others())
+                if kind:
+                    who = match_speaker(seg.start, seg.end, list(self._captions))
+                    if not self.attendant.is_self(who):
+                        answered = self.attendant.quick(kind, text, who, cut)
+                        acked = kind == "acknowledge"
             await asyncio.sleep(self.caption_wait)  # captions trail the audio a little
-            u = Utterance(match_speaker(seg.start, seg.end, list(self._captions)), tr.text.strip(),
+            u = Utterance(match_speaker(seg.start, seg.end, list(self._captions)), text,
                           tr.language, seg.start, seg.end)
             if prev is not None:
                 await asyncio.wait({prev})
-            log.info("utterance %.1f-%.1fs lang=%s speaker=%s chars=%d", u.start, u.end, u.language, u.speaker, len(u.text))
+            log.info("utterance %.1f-%.1fs lang=%s speaker=%s chars=%d (transcribed in %.2fs%s)", u.start, u.end, u.language,
+                     u.speaker, len(u.text), stt_s, ", early" if seg.early is not None else "")
             if (kind := parse_spoken_command(u.text)) and await self.live.request(kind, u.speaker, "voice"):
                 if not self.live.leaving:
                     self.attendant.on_utterance(u, listen_only=True)  # kept (unless paused or notes are off), not answered
                 return
-            self.attendant.on_utterance(u, ended_at=cut)
+            self.attendant.on_utterance(u, ended_at=cut, listen_only=answered, acknowledged=acked)
         finally:
             done.set_result(None)

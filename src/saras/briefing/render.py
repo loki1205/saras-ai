@@ -6,7 +6,7 @@ from html import escape
 
 from .model import Briefing, mmss
 
-KIND = {"introduction": "Introduced itself", "speak": "Answered", "chime_in": "Chimed in", "defer": "Deferred"}
+KIND = {"introduction": "Introduced itself", "speak": "Answered", "chime_in": "Chimed in", "defer": "Deferred", "acknowledge": "Acknowledged"}
 
 
 def subject(b: Briefing) -> str:

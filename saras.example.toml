@@ -39,6 +39,8 @@ idle_seconds = 300         # the GPU scales to zero this long after the last req
 [brain]
 model = "gemini-2.5-flash"   # Gemini model, paid tier
 fallback_model = "gemini-flash-lite-latest"   # used at once when the main model is busy (503); "" to turn off
+quick_answers = true      # "what's his update / today / blockers?" answered at once from update.md, voiced ahead
+quick_acknowledge = true  # a short "Let me check." for other questions while the real answer is worked out
 cost_cap_usd = 0.50          # per meeting; past this Saras only defers
 max_chime_ins = 3            # times per meeting Saras may speak up unprompted
 # input_usd_per_mtok = 0.30  # prices per million tokens, used only for the cost estimate

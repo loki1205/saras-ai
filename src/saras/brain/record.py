@@ -14,7 +14,7 @@ from ..speech.types import Utterance
 @dataclass
 class Said:
     text: str
-    kind: str  # "introduction" | "speak" | "chime_in" | "defer"
+    kind: str  # "introduction" | "speak" | "chime_in" | "defer" | "acknowledge"
     reason: str = ""
     at: float = 0.0  # recording seconds when Saras started
     interrupted: bool = False
