@@ -26,6 +26,8 @@ IDLE = int(os.environ.get("SARAS_GPU_IDLE_SECONDS", "300"))
 VOLUME = os.environ.get("SARAS_VOICE_VOLUME", "saras-voice")
 VOICE_PATH = "/voice/voice.wav"
 WHISPER_MODEL = "large-v3-turbo"
+# Shown in the logs so you can tell which version of the speech app is running.
+PROTOCOL_NOTE = "secret via X-Saras-Secret, v2"
 
 
 def _download_models() -> None:
@@ -77,6 +79,7 @@ class Speech:
         self.tts = ChatterboxTurboTTS.from_pretrained(device="cuda")
         self.torch = torch
         self.last_activity = time.monotonic()
+        print(f"saras-speech: models loaded, ready ({PROTOCOL_NOTE})", flush=True)
 
     @modal.asgi_app()
     def web(self):
@@ -91,12 +94,15 @@ class Speech:
         async def ws(socket: WebSocket) -> None:
             secret = os.environ.get("SARAS_SPEECH_SECRET", "")
             given = socket.headers.get(SECRET_HEADER.lower()) or socket.headers.get("authorization")
+            # Header names only, never values: enough to see whether the secret header arrived.
+            print(f"saras-speech: connection attempt, headers: {sorted(socket.headers.keys())}", flush=True)
             if not check_secret(given, secret):
                 print(f"saras-speech: refused a connection: {why_refused(socket.headers, secret)}", flush=True)
                 # A reason string is required: Modal cannot send a close whose reason is None.
                 await socket.close(code=1008, reason="unauthorized")
                 return
             await socket.accept()
+            print("saras-speech: connection accepted", flush=True)
 
             async def receive() -> str | None:
                 try:
