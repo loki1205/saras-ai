@@ -236,3 +236,30 @@ async def test_a_late_caption_of_the_question_does_not_stop_saras(settings):
     assert stopped == []
     att.on_caption(Caption("Priya", "wait, one more thing", _t.time() + 0.1, _t.time() + 2))  # really talking over Saras
     assert stopped == ["Priya"]
+
+
+async def test_a_line_waits_for_its_late_caption_instead_of_being_called_sarass(fake, make_adapter, tmp_path):
+    from saras.speech.types import SpeechSegment
+    from saras.types import Caption
+    a = await make_adapter()
+    att = Attend(a, FakeSpeechService([]), ScriptedLLM(), a.settings, update=UPDATE, meetings_dir=tmp_path / "m")
+    att._captions.append(Caption(a.settings.owner.bot_display_name, "waiting on keys", 1_798_118_520.0, 1_798_118_524.5))
+    att.attendant.spoke_until_wall = 1_798_118_523.5
+    seg = SpeechSegment(b"", 1_798_118_508.1, 1_798_118_509.6)
+
+    async def caption_arrives():
+        await asyncio.sleep(0.4)  # Meet's caption shows up after the transcription
+        att._captions.append(Caption("Arjun", "Is anything blocking Ada?", 1_798_118_525.0, 1_798_118_525.0))
+    asyncio.ensure_future(caption_arrives())
+    assert await att._speaker_waiting(seg, (1_798_118_524.8, 1_798_118_526.3)) == "Arjun"
+
+
+async def test_a_line_long_after_saras_stopped_is_not_sarass(fake, make_adapter, tmp_path):
+    from saras.speech.types import SpeechSegment
+    from saras.types import Caption
+    a = await make_adapter()
+    att = Attend(a, FakeSpeechService([]), ScriptedLLM(), a.settings, update=UPDATE, meetings_dir=tmp_path / "m")
+    att._captions.append(Caption(a.settings.owner.bot_display_name, "the docs", 1_000_000_000.0, 1_000_000_010.0))
+    att.attendant.spoke_until_wall = 1_000_000_003.0
+    seg = SpeechSegment(b"", 1_000_000_008.0, 1_000_000_009.0)
+    assert await att._speaker_waiting(seg, (1_000_000_008.0, 1_000_000_009.0), max_wait=0.3) == "Unknown"

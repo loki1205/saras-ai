@@ -75,6 +75,7 @@ class Attendant:
         self._gap_wall = 0.0
         self._since: dict[str, float] = {}
         self.spoke_until = -1e9  # recording time when Saras last stopped speaking (its own echo comes after)
+        self.spoke_until_wall = 0.0  # the same, in real time
         self._stages: dict[float, dict[str, float]] = {}  # per reply, keyed by when the utterance ended: for the timing log
         self._names = re.compile(r"\b(?:%s)\b" % "|".join(re.escape(n) for n in owner.display_names or (owner.name,)), re.I)
 
@@ -367,6 +368,7 @@ class Attendant:
             self._speaking = False
             self._handle = None
             self.spoke_until = self.clock()
+            self.spoke_until_wall = time.time()
         said.interrupted = handle.stopped
         if first and ended_at is not None:
             said.latency_s = round(first[0] - ended_at, 3)

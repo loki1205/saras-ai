@@ -302,11 +302,32 @@ class Attend:
             lo, hi = wall[0] - 0.7, wall[1] + 0.7
             # Someone else's caption overlapping this line wins over Saras's own: Saras's earlier words can
             # still be on screen while the next person asks a question.
-            others = [c for c in caps if not self.attendant.is_self(c.speaker) and min(hi, c.end) - max(lo, c.start) >= 0.2]
+            others = [c for c in caps if not self.attendant.is_self(c.speaker)
+                      and (min(hi, c.end) - max(lo, c.start) >= 0.2 or lo <= c.start <= hi)]
+            if others and all(c.end <= c.start + 0.2 for c in others):  # just started: no length yet
+                return min(others, key=lambda c: abs(c.start - lo)).speaker
             who = match_speaker(lo, hi, others) if others else match_speaker(lo, hi, caps)
             if who != UNKNOWN or abs(wall[1] - seg.end) > 2.0:
                 return who
         return match_speaker(seg.start, seg.end, caps)
+
+    async def _speaker_waiting(self, seg: SpeechSegment, wall: tuple[float, float] | None, max_wait: float = 2.5) -> str:
+        """Who said this line. Transcription is now faster than Meet's captions (they come every second or so,
+        a little late), so a line that looks like Saras's own or nobody's waits briefly for its caption. Saras
+        only counts as the speaker if it was actually speaking then."""
+        who = self._speaker(seg, wall)
+        if wall is None or self.attendant._speaking or not (who == UNKNOWN or self.attendant.is_self(who)):
+            return who
+        loop = asyncio.get_running_loop()
+        end = loop.time() + max_wait
+        while loop.time() < end:
+            await asyncio.sleep(0.2)
+            again = self._speaker(seg, wall)
+            if again != UNKNOWN and not self.attendant.is_self(again):
+                return again
+        if self.attendant.is_self(who) and wall[0] > self.attendant.spoke_until_wall + 1.5:
+            return UNKNOWN  # Saras had stopped well before: not its voice
+        return who
 
     def _route_text(self, text: str, wall: tuple[float, float] | None) -> str:
         """This line plus the pieces just before it: a pause can split "Is anything blocking" from "Ada?"."""
@@ -331,12 +352,13 @@ class Attend:
             wall = self._wall_span(seg, wall_cut) if wall_cut is not None else None
             # Answer at once from what is ready, before waiting for captions or for earlier lines: only when
             # Saras is not talking and this is not the tail of its own voice.
-            answered = acked = False
+            answered = acked = kind_known = False
             if (self.router is not None and seg.start > self.attendant.spoke_until + 0.3
                     and self.attendant.can_answer_now() and not parse_spoken_command(text)):
                 kind = self.router.route(self._route_text(text, wall), self._others())
                 if kind:
-                    who = self._speaker(seg, wall)
+                    kind_known = True
+                    who = await self._speaker_waiting(seg, wall)
                     if not self.attendant.is_self(who):
                         answered = self.attendant.quick(kind, text, who, cut)
                         acked = kind == "acknowledge"
@@ -345,7 +367,7 @@ class Attend:
                 self._recent.append((wall[1], text))
                 if answered:
                     self._recent.clear()
-            u = Utterance(self._speaker(seg, wall), text,
+            u = Utterance(await self._speaker_waiting(seg, wall, max_wait=0.0 if kind_known else 2.5), text,
                           tr.language, seg.start, seg.end)
             if prev is not None:
                 await asyncio.wait({prev})
