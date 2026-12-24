@@ -320,8 +320,17 @@ async def run_demo(settings: Settings, url: str, script_path: Path, update_path:
 
 
 def main_demo(settings: Settings, args) -> int:
+    from .attendee_client import AttendeeError
+
     try:
         return asyncio.run(run_demo(settings, args.url, args.script, args.update, guest=args.guest))
     except DemoError as e:
         print(f"saras demo: {e}", file=sys.stderr)
+        return 1
+    except AttendeeError as e:
+        if "Cannot reach Attendee" in str(e):
+            print("saras demo: Attendee is not running. Start Docker Desktop, run `saras attendee up`, then try again.",
+                  file=sys.stderr)
+        else:
+            print(f"saras demo: {e}", file=sys.stderr)
         return 1
