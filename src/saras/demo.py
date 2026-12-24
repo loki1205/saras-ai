@@ -205,6 +205,18 @@ class Director:
                 await asyncio.sleep(ln.pause_s)
 
 
+async def _launch_in_turn(attend, bots: list, url: str) -> None:
+    """Start each bot once the previous one is knocking (or in): never two browsers starting together."""
+    prev = attend.session.adapter
+    for ad in bots:
+        await wait_until(lambda: prev.last_status in (Status.WAITING_TO_BE_ADMITTED, Status.JOINED, Status.FAILED, Status.ENDED)
+                         or attend.session.closed.is_set(), 900, 0.5)
+        if attend.session.closed.is_set():
+            return
+        await ad.join(url, JoinMode.GUEST)
+        prev = ad
+
+
 async def self_admit(attend, settings: Settings) -> None:
     """Wait until Saras is in (telling the user when to admit it)."""
     adapter = attend.session.adapter
@@ -243,19 +255,21 @@ async def run_demo(settings: Settings, url: str, script_path: Path, update_path:
     saras = asyncio.create_task(attend_url(settings, url, mode, update_path, False, title=script.title,
                                            on_start=on_start, speak_anyway=True))
     attend = await started
+    launcher: asyncio.Task | None = None
     try:
-        # Every bot takes a couple of minutes to start and knock, so start them all now, together. Admitting two at
-        # the same moment can break one (ui_element_not_found), so they are admitted one at a time, in order.
-        for ad in actors.values():
-            await asyncio.sleep(2.0)
-            await ad.join(url, JoinMode.GUEST)
+        # A laptop cannot start several bots at once (each starts a browser in Docker): starting all three
+        # together made even Saras fail. So each teammate starts only once the one before it is knocking or in,
+        # and they are admitted one at a time.
         order = " -> ".join(["Saras", *actors])
-        print(f"Saras and the teammates are starting (each takes about 2 minutes to knock).\n"
+        print(f"Bots start one after another (about 2 minutes each to knock).\n"
               f"Admit them ONE AT A TIME, in this order, when this window says so: {order}")
+        launcher = asyncio.create_task(_launch_in_turn(attend, list(actors.values()), url))
         await self_admit(attend, settings)
         for i, name in enumerate(list(actors)):
             for attempt in (1, 2):
                 ad = actors[name]
+                if attempt == 1:
+                    await wait_until(lambda: ad.bot_id is not None or attend.session.closed.is_set(), 900, 0.5)
                 if attempt == 2:
                     ad = GoogleMeetAdapter(actor_settings(settings, i + len(actors)))  # a fresh bot on a new audio port
                     ad.bot_name, ad.lightweight = name, True
@@ -291,6 +305,8 @@ async def run_demo(settings: Settings, url: str, script_path: Path, update_path:
         await Director(script, actors, attend, settings.owner.name).run()
         print("\nScript finished. Teammates are leaving; Saras leaves and sends the briefing.")
     finally:
+        if launcher is not None:
+            launcher.cancel()
         for ad in actors.values():
             try:
                 await ad.leave()

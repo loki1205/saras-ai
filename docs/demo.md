@@ -14,7 +14,8 @@ saras demo https://meet.google.com/abc-defg-hij
 1. The teammates' voices are made first, on your computer: macOS's built-in `say` (Veena and Rishi are Indian
    English voices; add them in System Settings > Accessibility > Spoken Content > System Voice > Manage Voices),
    or Kokoro on other systems (`pip install -e ".[local]"`).
-2. Saras and the teammates all start at once (each bot takes about 2 minutes to knock on a laptop). Admit them
+2. The bots start one after another (each takes about 2 minutes to knock on a laptop; starting them together
+   overloads it). Admit them
    **one at a time**, in the order the terminal shows, when it says `>>> Admit ... now` (admitting two bots at the
    same moment can break one). A teammate that fails is started once more.
 3. Saras introduces itself and voices its answers ahead (about 30 seconds), then the script starts.

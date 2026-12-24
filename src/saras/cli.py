@@ -284,6 +284,9 @@ async def attend_url(settings: Settings, url: str, mode: JoinMode, update_path: 
         await control.stop()
         await adapter.client.close()
         clear_cancel(update_path)  # a cancelled update applied to this meeting only
+    if not attend.session.joined.is_set():
+        print("Saras never got into the meeting, so there is no briefing to send.")
+        return attend
     await _send_briefing(settings, attend.record_path)
     return attend
 
