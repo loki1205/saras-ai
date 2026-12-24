@@ -37,7 +37,9 @@ class CliResult:
 def run_modal_cli(args: list[str], env: dict[str, str]) -> CliResult:
     """Run the `modal` command line. Replaced by a fake in tests."""
     try:
-        p = subprocess.run([sys.executable, "-m", "modal", *args], env={**os.environ, **env}, stdin=subprocess.DEVNULL,
+        # A wide "terminal", so Modal never wraps the app's long URL across lines (it did in GitHub Codespaces).
+        p = subprocess.run([sys.executable, "-m", "modal", *args], env={**os.environ, "COLUMNS": "500", **env},
+                           stdin=subprocess.DEVNULL,
                            capture_output=True, text=True, timeout=1800)
     except FileNotFoundError as e:  # pragma: no cover
         raise ModalError("Python could not start Modal.") from e
@@ -67,6 +69,18 @@ def saved_url(s: Settings) -> str:
     return ""
 
 
+def ask_modal_for_url(s: Settings) -> str:
+    """Ask Modal for the deployed app's web address (when the deploy output did not show it)."""
+    code = ("import modal; print(modal.Cls.from_name('saras-speech', 'Speech')().web.get_web_url())")
+    try:
+        p = subprocess.run([sys.executable, "-c", code], env={**os.environ, **modal_env(s)}, capture_output=True,
+                           text=True, timeout=120, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    m = _URL.findall(p.stdout or "")
+    return to_ws_url(m[-1]) if m else ""
+
+
 def to_ws_url(url: str) -> str:
     return re.sub(r"^http", "ws", url.rstrip("/"), count=1) + "/ws"
 
@@ -85,7 +99,7 @@ async def warm(
     if res.code != 0:
         raise ModalError("modal deploy failed:\n" + redact(res.output.strip()[-1500:], s.secrets))
     m = _URL.findall(res.output)
-    url = to_ws_url(m[-1]) if m else saved_url(s)
+    url = to_ws_url(m[-1]) if m else (saved_url(s) or await asyncio.to_thread(ask_modal_for_url, s))
     if not url:
         raise ModalError("Deployed, but could not find the app's URL in Modal's output. Set [speech] modal_url.")
     speech_state_file(s).parent.mkdir(parents=True, exist_ok=True)
