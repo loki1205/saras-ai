@@ -3,7 +3,7 @@
   // Attendee's bots run Chrome built for Intel; on an Apple Silicon Mac Docker has to translate it and the bots
   // become slow and flaky. Here they run natively. See docs/codespaces.md.
   "name": "Saras",
-  "image": "mcr.microsoft.com/devcontainers/python:1-3.12-bookworm",
+  "build": { "dockerfile": "Dockerfile" },
   "features": {
     "ghcr.io/devcontainers/features/docker-in-docker:2": {}
   },
