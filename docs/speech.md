@@ -49,3 +49,9 @@ One language: Whisper never guesses. Several: its guess is kept only if it is on
 listed one is used; lines shorter than a second use the first. Saras also tells Whisper the names of everyone in
 the call, so names come out right more often. For more accuracy with accents set `whisper_model = "large-v3"`
 (a little slower; `saras warm` rebuilds the speech app once). Meet's own captions are only used for who said what.
+
+To see exactly what Whisper heard (to compare with Meet's captions), start Saras with `SARAS_LOG_TEXT=1`, e.g.
+`SARAS_LOG_TEXT=1 saras demo <link>`. Off by default, so logs never hold what people said.
+
+For the best accuracy with accents: `languages = ["en"]`, `whisper_model = "large-v3"`, `whisper_beam = 5`
+(about half a second slower per line). After changing these run `saras cool`, then `saras warm`.

@@ -49,6 +49,7 @@ class Settings:
     gpu_idle_seconds: int = 300
     voice_volume: str = "saras-voice"
     languages: tuple[str, ...] = ()  # e.g. ("en", "hi"): stops Whisper guessing other languages for accented English
+    whisper_beam: int = 1  # 5: more accurate (accents, names), roughly 0.2-0.5 s slower per line
     whisper_model: str = "large-v3-turbo"  # "large-v3": more accurate with accents, a little slower
     # brain (Story 3)
     gemini_api_key: str = field(default="", repr=False)
@@ -234,7 +235,7 @@ def load_settings(
     for key, attr, cast in [("gpu", "gpu", str), ("gpu_hourly_usd", "gpu_hourly_usd", float),
                             ("monthly_limit_usd", "monthly_limit_usd", float),
                             ("idle_seconds", "gpu_idle_seconds", int), ("modal_url", "modal_url", str),
-                            ("voice_volume", "voice_volume", str), ("whisper_model", "whisper_model", str)]:
+                            ("voice_volume", "voice_volume", str), ("whisper_model", "whisper_model", str), ("whisper_beam", "whisper_beam", int)]:
         if key in sp:
             kwargs[attr] = cast(sp[key])
     if "languages" in sp:

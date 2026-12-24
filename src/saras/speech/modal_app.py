@@ -29,8 +29,9 @@ IDLE = int(os.environ.get("SARAS_GPU_IDLE_SECONDS", "300"))
 VOLUME = os.environ.get("SARAS_VOICE_VOLUME", "saras-voice")
 VOICE_PATH = "/voice/voice.wav"
 WHISPER_MODEL = os.environ.get("SARAS_WHISPER_MODEL", "large-v3-turbo")
+WHISPER_BEAM = int(os.environ.get("SARAS_WHISPER_BEAM", "1") or 1)
 # Shown in the logs so you can tell which version of the speech app is running.
-PROTOCOL_NOTE = "language and name hints, v6"
+PROTOCOL_NOTE = "beam setting, v7"
 
 
 def _download_models() -> None:
@@ -58,7 +59,7 @@ image = (
     # but CTranslate2 only finds them through the library path.
     .env({"LD_LIBRARY_PATH": "/usr/local/lib/python3.12/site-packages/nvidia/cublas/lib:"
                              "/usr/local/lib/python3.12/site-packages/nvidia/cudnn/lib"})
-    .env({"SARAS_WHISPER_MODEL": WHISPER_MODEL})  # the container loads the model this image downloaded
+    .env({"SARAS_WHISPER_MODEL": WHISPER_MODEL, "SARAS_WHISPER_BEAM": str(WHISPER_BEAM)})  # the container loads the model this image downloaded
     .run_function(_download_models)
     .add_local_python_source("saras")
 )
@@ -171,7 +172,7 @@ class _Engine:
 
             audio = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768
             seconds = len(audio) / 16000
-            opts = dict(vad_filter=False, beam_size=1, initial_prompt=prompt or None, condition_on_previous_text=False)
+            opts = dict(vad_filter=False, beam_size=WHISPER_BEAM, initial_prompt=prompt or None, condition_on_previous_text=False)
             # One language listed, or too short to guess: no guessing at all.
             first = choose_language("", None, langs, seconds) if (len(langs) == 1 or (langs and seconds < 1.0)) else None
             segments, info = self.o.whisper.transcribe(audio, language=first, **opts)

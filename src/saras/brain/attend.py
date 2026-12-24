@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import collections
+import os
 import time
 from collections import deque
 from pathlib import Path
@@ -343,6 +344,8 @@ class Attend:
                 await asyncio.wait({prev})
             log.info("utterance %.1f-%.1fs lang=%s speaker=%s chars=%d (transcribed in %.2fs%s)", u.start, u.end, u.language,
                      u.speaker, len(u.text), stt_s, ", early" if seg.early is not None else "")
+            if os.environ.get("SARAS_LOG_TEXT"):  # off by default: logs never hold what people said
+                log.info("  heard: %s", u.text)
             if (kind := parse_spoken_command(u.text)) and await self.live.request(kind, u.speaker, "voice"):
                 if not self.live.leaving:
                     self.attendant.on_utterance(u, listen_only=True)  # kept (unless paused or notes are off), not answered

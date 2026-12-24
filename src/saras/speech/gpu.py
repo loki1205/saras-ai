@@ -47,7 +47,7 @@ def run_modal_cli(args: list[str], env: dict[str, str]) -> CliResult:
 def modal_env(s: Settings) -> dict[str, str]:
     env = {"SARAS_GPU": s.gpu, "SARAS_GPU_IDLE_SECONDS": str(s.gpu_idle_seconds),
            "SARAS_SPEECH_SECRET": s.speech_secret, "SARAS_VOICE_VOLUME": s.voice_volume,
-           "SARAS_WHISPER_MODEL": s.whisper_model}
+           "SARAS_WHISPER_MODEL": s.whisper_model, "SARAS_WHISPER_BEAM": str(s.whisper_beam)}
     if s.modal_token_id and s.modal_token_secret:
         env.update(MODAL_TOKEN_ID=s.modal_token_id, MODAL_TOKEN_SECRET=s.modal_token_secret)
     return env

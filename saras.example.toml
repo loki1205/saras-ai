@@ -38,6 +38,7 @@ idle_seconds = 300         # the GPU scales to zero this long after the last req
 languages = []             # the languages your meetings use, e.g. ["en", "hi"]. Stops Whisper mistaking accented
                            # English (Indian English, for one) for Portuguese or Japanese. [] = any language
 whisper_model = "large-v3-turbo"   # "large-v3": better with accents, a little slower; `saras warm` rebuilds (once)
+whisper_beam = 1                   # 5: more accurate, about 0.2-0.5 s slower per line
 
 [brain]
 model = "gemini-2.5-flash"   # Gemini model, paid tier
