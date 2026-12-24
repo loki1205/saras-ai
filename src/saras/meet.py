@@ -61,6 +61,7 @@ class GoogleMeetAdapter(MeetingAdapter):
     ):
         self.settings = settings
         self.bot_name: str | None = None  # the name shown in the meeting; default "Saras (<owner>'s AI assistant)"
+        self.last_reason = ""
         self.client = client or AttendeeClient(settings.attendee_base_url, settings.require_api_key())
         self.audio = audio or RealtimeAudioServer(resolve_bind_host(settings.realtime_host), settings.realtime_port)
         self._status: EventBus[StatusEvent] = EventBus()
@@ -150,7 +151,9 @@ class GoogleMeetAdapter(MeetingAdapter):
         if status == self.last_status and not reason:
             return
         self.last_status = status
-        log.info("[meeting %s bot %s] status %s %s", self.url, self.bot_id, status.value, reason)
+        self.last_reason = reason
+        log.info("[meeting %s bot %s%s] status %s %s", self.url, self.bot_id,
+                 f" {self.bot_name}" if self.bot_name else "", status.value, reason)
         self._status.publish(StatusEvent(status, reason))
         if status in (Status.ENDED, Status.FAILED):
             self._finished.set()

@@ -220,11 +220,35 @@ async def run_demo(settings: Settings, url: str, script_path: Path, update_path:
     attend = await started
     try:
         print("Saras is joining. Teammates are joining as guests: click Admit for each of them in Meet.")
-        for ad in actors.values():
+        for n, ad in enumerate(actors.values()):
+            await asyncio.sleep(4.0 if n else 2.0)  # one at a time: Meet is happier with spaced-out guests
             await ad.join(url, JoinMode.GUEST)
+            print(f"  {ad.bot_name} is asking to join")
         await wait_until(lambda: attend.session.joined.is_set(), settings.join_timeout_seconds, 0.5)
-        if not await wait_until(lambda: all(ad.last_status is Status.JOINED for ad in actors.values()), 300, 0.5):
-            raise DemoError("Not every teammate was admitted within 5 minutes.")
+        retried: set[str] = set()
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + 300
+        while not all(ad.last_status is Status.JOINED for ad in actors.values()):
+            if loop.time() > deadline:
+                missing = [n for n, ad in actors.items() if ad.last_status is not Status.JOINED]
+                raise DemoError(f"Not admitted within 5 minutes: {', '.join(missing)}.")
+            for i, (name, ad) in enumerate(list(actors.items())):
+                if ad.last_status in (Status.FAILED, Status.ENDED):
+                    if name in retried:
+                        raise DemoError(f"{name} could not join twice: {ad.last_reason or ad.last_status.value}. "
+                                        "See the log above; often Docker needs more memory (docs/demo.md).")
+                    retried.add(name)
+                    print(f"  {name} could not join ({ad.last_reason or ad.last_status.value}). Trying again...")
+                    try:
+                        await ad.leave()
+                    except Exception:
+                        pass
+                    await ad.client.close()
+                    fresh = GoogleMeetAdapter(actor_settings(settings, i + len(actors)))  # a new audio port
+                    fresh.bot_name = name
+                    actors[name] = fresh
+                    await fresh.join(url, JoinMode.GUEST)
+            await asyncio.sleep(0.5)
         print("Everyone is in. Waiting for Saras to introduce itself and voice its answers...")
         await wait_until(lambda: attend.attendant._intro_spoken and not attend.attendant._speaking, 60)
         if attend._prefetch_task is not None:
