@@ -18,23 +18,21 @@ Your cloned voice is already stored in Modal, so it needs nothing here. `ATTENDE
 
 ## Start it
 
-1. On the repository page: **Code → Codespaces → Create codespace on main**. Setup runs by itself (about 5 minutes).
+1. On the repository page: **Code → Codespaces → Create codespace on main** (or reopen the one you have).
+   The first time, setup runs by itself (about 5 minutes) and ends with "Saras is installed."
 2. In the Codespace's terminal:
 
 ```bash
+git pull
 saras attendee up      # first time about 10 minutes; makes the Attendee API key by itself
-saras warm
 ```
 
-3. Put your update in: open `update.md` in the editor and paste yours, or use `saras note` and `saras prepare`.
-4. On your Mac, create the Meet call and start recording your screen. Then in the Codespace:
+3. Write `update.md` (Yesterday: / Today: / Blockers: lines), then follow the runbook in [docs/demo.md](demo.md):
+   `saras demo --rehearse`, then `saras demo <meet-link>`.
 
-```bash
-saras demo https://meet.google.com/abc-defg-hij
-```
-
-Admit the bots one at a time when the terminal says so. The teammates use Kokoro voices here (macOS voices only
-exist on a Mac).
+If the rehearsal says the Gemini key does not work: a wrong `GEMINI_API_KEY` secret is set. Personal Codespaces
+secrets (github.com/settings/codespaces) win over the repository's; delete the wrong one there, then stop and
+start the Codespace.
 
 ## Stop it
 

@@ -12,7 +12,7 @@ from saras.brain.attend import Attend
 from saras.brain.llm import ScriptedLLM
 from saras.demo import DEFAULT_SCRIPT, Director, load_script, wait_until
 from saras.types import JoinMode
-from tests.meeting_sim import Lines, SimMeeting, SimSpeech
+from saras.sim import Lines, SimActor, SimMeeting, SimSpeech
 
 ROOT = Path(__file__).parents[1]
 UPDATE = ("Yesterday: Ada finished the login fix and it is now merged.\n"
@@ -30,20 +30,6 @@ def brain(system: str, prompt: str):
     if "update" in latest:
         return {"action": "speak", "reply": "Yesterday, Ada finished the login fix.", "gave_update": True}
     return {"action": "silent"}
-
-
-class SimActor:
-    def __init__(self, meeting: SimMeeting, name: str):
-        self.meeting, self.name = meeting, name
-
-    async def speak(self, chunks):
-        text = chunks[0].decode()
-        done = asyncio.ensure_future(self.meeting.say_line(self.name, text))
-
-        class H:
-            async def wait(self):
-                await done
-        return H()
 
 
 @pytest.mark.timeout(300)
@@ -94,3 +80,43 @@ async def test_the_demo_script_is_answered_in_full(settings, tmp_path, caption_d
 
 
 test_the_demo_script_is_answered_in_full.async_limit = 280  # a whole standup, in real time
+
+
+@pytest.mark.timeout(300)
+async def test_saras_demo_rehearse_passes_with_the_shipped_script(settings, tmp_path, monkeypatch, capsys):
+    from saras import demo
+    settings = dataclasses.replace(settings, quick_answers=True, gemini_api_key="k")
+    upd = tmp_path / "update.md"
+    upd.write_text(UPDATE + "\n", encoding="utf-8")
+
+    class FakeGemini(ScriptedLLM):
+        def __init__(self, *a, **k):
+            super().__init__(lambda system, prompt: {"action": "silent"} if "single word" in system else brain(system, prompt))
+
+        async def close(self):
+            pass
+    monkeypatch.setattr("saras.brain.llm.GeminiLLM", FakeGemini)
+    assert await demo.rehearse(settings, ROOT / DEFAULT_SCRIPT, upd) == 0
+    out = capsys.readouterr().out
+    assert "REHEARSAL PASSED" in out and "Saras: Blockers:" in out
+
+
+test_saras_demo_rehearse_passes_with_the_shipped_script.async_limit = 280
+
+
+async def test_preflight_names_every_problem_and_joins_nothing(settings, tmp_path, monkeypatch, capsys):
+    from saras import demo
+    bad = dataclasses.replace(settings, owner=dataclasses.replace(settings.owner, name="Your Name"), gemini_api_key="k",
+                              attendee_api_key="")
+
+    class Down(ScriptedLLM):
+        def __init__(self, *a, **k):
+            super().__init__([RuntimeError("Gemini returned 400: API key not valid")])
+
+        async def close(self):
+            pass
+    monkeypatch.setattr("saras.brain.llm.GeminiLLM", Down)
+    assert await demo.preflight(bad, tmp_path / "missing.md") is False
+    out = capsys.readouterr().out
+    assert "still the example" in out and "no update" in out and "Gemini does not answer" in out
+    assert "ATTENDEE_API_KEY is not set" in out

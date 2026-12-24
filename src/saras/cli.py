@@ -186,7 +186,10 @@ def build_parser() -> argparse.ArgumentParser:
                    help="for testing: Saras speaks even though you are in the meeting (normally it only takes notes)")
 
     dm = sub.add_parser("demo", help="a scripted 1-2 minute standup: pretend teammates join as bots and Saras answers for real")
-    dm.add_argument("url")
+    dm.add_argument("url", nargs="?", help="the Google Meet link (not needed with --rehearse)")
+    dm.add_argument("--rehearse", action="store_true",
+                    help="practise the whole script in a simulated meeting with the real brain (no Meet, GPU or bots)")
+    dm.add_argument("--skip-checks", action="store_true", help="do not check Gemini, Attendee and the GPU first")
     dm.add_argument("--script", type=Path, default=Path("demo/standup.toml"), help="the script (default: demo/standup.toml)")
     dm.add_argument("--update", type=Path, default=Path("update.md"), help="the update Saras gives (default: update.md)")
     dm.add_argument("--signed-in", dest="guest", action="store_false", help="Saras joins signed in instead of as a guest")
@@ -780,13 +783,13 @@ def _main(argv: list[str] | None = None) -> int:
             return asyncio.run(_daemon(settings, args))
         if args.command == "chat":  # no meeting: Attendee is not needed
             return asyncio.run(_chat(settings, args))
-        settings.require_api_key()
-        if args.command == "attend":
-            return asyncio.run(_attend(settings, args))
-        if args.command == "demo":
+        if args.command == "demo":  # checks Attendee itself, with a plain message
             from .demo import main_demo
 
             return main_demo(settings, args)
+        settings.require_api_key()
+        if args.command == "attend":
+            return asyncio.run(_attend(settings, args))
         if args.command == "echo-call":
             return asyncio.run(_echo_call(settings, args))
         mode = JoinMode.GUEST if args.guest else JoinMode.SIGNED_IN

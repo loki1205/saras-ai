@@ -247,11 +247,156 @@ async def self_admit(attend, settings: Settings) -> None:
     print("  Saras is in.")
 
 
-async def run_demo(settings: Settings, url: str, script_path: Path, update_path: Path, guest: bool = True) -> int:
+# ---- checks before a live demo, and the rehearsal -----------------------------------------------------------
+
+class Check:
+    def __init__(self):
+        self.problems: list[str] = []
+
+    def ok(self, what: str) -> None:
+        print(f"  ok    {what}", flush=True)
+
+    def bad(self, what: str, fix: str) -> None:
+        print(f"  FIX   {what}\n        -> {fix}", flush=True)
+        self.problems.append(what)
+
+
+async def preflight(settings: Settings, update_path: Path, live: bool = True) -> bool:
+    """Everything a demo needs, checked before anyone joins. Starts the GPU itself if it is not running."""
+    from .brain.llm import GeminiLLM, LLMError
+    from .brain.quick import from_update
+    from .work.update import spoken_update
+
+    print("Checking everything before the demo:")
+    c = Check()
+    if settings.owner.name.strip() in ("", "Your Name"):
+        c.bad("saras.toml is still the example", "put your own saras.toml in this folder (name, email, time zone)")
+    else:
+        c.ok(f"you are {settings.owner.name}")
+    upd = spoken_update(update_path)
+    q = from_update(upd)
+    if not upd.strip():
+        c.bad(f"no update in {update_path}", "write it: three lines starting Yesterday:, Today: and Blockers:")
+    elif not (q.today and q.blockers):
+        c.bad(f"{update_path} has no Today: / Blockers: lines", "start the lines with Yesterday:, Today: and Blockers:")
+    else:
+        c.ok(f"update ready ({update_path})")
+    if not settings.languages:
+        print("  note  [speech] languages is not set: add languages = [\"en\"] to saras.toml for better transcription")
+    try:
+        llm = GeminiLLM(settings.require_gemini_key(), settings.gemini_model, fallback_model=settings.gemini_fallback_model)
+        try:
+            await llm.complete("Reply with the single word: ok", "ok?", max_tokens=5)
+            c.ok("Gemini key works")
+        finally:
+            await llm.close()
+    except (LLMError, Exception) as e:  # noqa: BLE001 - any failure here means the brain cannot think
+        c.bad(f"Gemini does not answer: {str(e)[:120]}", "check GEMINI_API_KEY (in .env, or the Codespaces secret)")
+    if live:
+        await _check_attendee(settings, c)
+        await _check_speech(settings, c)
+    if c.problems:
+        print(f"\n{len(c.problems)} thing(s) to fix before the demo (above). Nothing has joined the meeting.")
+        return False
+    print("All good.\n")
+    return True
+
+
+async def _check_attendee(settings: Settings, c: Check) -> None:
+    from .attendee_client import AttendeeClient, AttendeeError
+
+    if not settings.attendee_api_key:
+        c.bad("ATTENDEE_API_KEY is not set", "run `saras attendee up` (it makes the key)")
+        return
+    client = AttendeeClient(settings.attendee_base_url, settings.attendee_api_key)
+    try:
+        await client.get_bot("bot_saras_check")
+        c.ok("Attendee is running")
+    except AttendeeError as e:
+        if getattr(e, "status", None) == 404 or "404" in str(e):
+            c.ok("Attendee is running")
+        elif "Cannot reach" in str(e):
+            c.bad("Attendee is not running", "run `saras attendee up` (start Docker first on a Mac)")
+        else:
+            c.bad(f"Attendee refused Saras's key ({str(e)[:80]})", "remove ATTENDEE_API_KEY from .env and run `saras attendee up`")
+    finally:
+        await client.close()
+
+
+async def _check_speech(settings: Settings, c: Check) -> None:
+    from .speech import gpu
+
+    url = gpu.saved_url(settings)
+    if url:
+        try:
+            await gpu.check_health(settings, url, timeout=8)
+            c.ok("speech server (GPU) is warm")
+            return
+        except Exception:  # noqa: BLE001 - not running or an old version: warm it
+            pass
+    print("  ...   starting the speech server on the GPU (1-3 minutes)", flush=True)
+    try:
+        await gpu.warm(settings, gpu.run_modal_cli)
+        c.ok("speech server (GPU) is warm")
+    except Exception as e:  # noqa: BLE001
+        c.bad(f"the speech server did not start: {str(e)[:160]}", "check the Modal tokens and SARAS_SPEECH_SECRET")
+
+
+async def rehearse(settings: Settings, script_path: Path, update_path: Path) -> int:
+    """The whole script in a simulated meeting (late captions, drifting audio clock, echo), with the real
+    Gemini brain and your real update.md. No Meet, no GPU, no bots: about two minutes, costs a fraction of a cent."""
+    from .brain.attend import Attend
+    from .brain.llm import GeminiLLM
+    from .sim import Lines, SimActor, SimMeeting, SimSpeech
+    from .work.update import spoken_update
+
+    if not await preflight(settings, update_path, live=False):
+        return 1
+    script = load_script(script_path, settings.owner.name)
+    for i, ln in enumerate(script.lines):
+        script.voices[str(i)] = [ln.text.encode()]
+    lines = Lines()
+    meeting = SimMeeting(settings.owner.bot_display_name, settings.owner.name, [a.name for a in script.actors], lines,
+                         caption_delay=2.0, audio_drift_s=-20.0, audio_delay_s=0.3)
+    speech = SimSpeech(lines)
+    speech.on_speak = lambda text: print(f"      Saras: {text}", flush=True)
+    llm = GeminiLLM(settings.require_gemini_key(), settings.gemini_model, fallback_model=settings.gemini_fallback_model)
+    attend = Attend(meeting, speech, llm, settings, update=spoken_update(update_path),
+                    meetings_dir=Path(tempfile.mkdtemp(prefix="saras-rehearsal-")), speak_anyway=True)
+    print("Rehearsal: a simulated meeting with the real brain. Saras's lines are shown as it says them.\n")
+    run = asyncio.create_task(attend.run("https://meet.google.com/rehearsal", JoinMode.GUEST))
+    try:
+        await asyncio.wait_for(attend.session.joined.wait(), 10)
+        await wait_until(lambda: attend.attendant._intro_spoken and not attend.attendant._speaking, 30)
+        if attend._prefetch_task is not None:
+            await wait_until(lambda: attend._prefetch_task.done(), 60)
+        actors = {a.name: SimActor(meeting, a.name) for a in script.actors}
+        director = Director(script, actors, attend, settings.owner.name, answer_timeout=15,
+                            you=lambda text: meeting.say_line(settings.owner.name, text))
+        await director.run()
+        await asyncio.sleep(2)
+    finally:
+        if not attend.session.closed.is_set():
+            await attend.session.close("rehearsal over")
+        await run
+        await llm.close()
+    if director.missed:
+        print(f"\nREHEARSAL FAILED: Saras did not answer {len(director.missed)} question(s):")
+        for m in director.missed:
+            print(f"  - {m}")
+        return 1
+    print("\nREHEARSAL PASSED: every question was answered. Ready for the live demo.")
+    return 0
+
+
+async def run_demo(settings: Settings, url: str, script_path: Path, update_path: Path, guest: bool = True,
+                   skip_checks: bool = False) -> int:
     from .cli import attend_url
     from .meet import GoogleMeetAdapter
 
     script = load_script(script_path, settings.owner.name)
+    if not skip_checks and not await preflight(settings, update_path):
+        return 1
     print(f"Preparing the teammates' voices ({len(script.actors)} teammates, {len(script.lines)} lines)...")
     await render_voices(script)
 
@@ -340,7 +485,13 @@ def main_demo(settings: Settings, args) -> int:
     from .attendee_client import AttendeeError
 
     try:
-        return asyncio.run(run_demo(settings, args.url, args.script, args.update, guest=args.guest))
+        if getattr(args, "rehearse", False):
+            return asyncio.run(rehearse(settings, args.script, args.update))
+        if not args.url:
+            print("saras demo: give the Meet link, or --rehearse to practise without a meeting.", file=sys.stderr)
+            return 2
+        return asyncio.run(run_demo(settings, args.url, args.script, args.update, guest=args.guest,
+                                    skip_checks=getattr(args, "skip_checks", False)))
     except DemoError as e:
         print(f"saras demo: {e}", file=sys.stderr)
         return 1

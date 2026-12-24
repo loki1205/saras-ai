@@ -1,33 +1,61 @@
 # Demo: a scripted standup
 
-`saras demo <meet-link>` runs a 1-2 minute standup for showing Saras off. Pretend teammates (Priya and Arjun in
-the shipped script) join the call as extra bots and say their lines; Saras joins as usual and answers for real:
-quick answers from `update.md`, Gemini for the rest, your cloned voice. You can be in the call too (Saras keeps
-speaking: the demo turns on `--speak-anyway`).
+`saras demo` runs a 1-2 minute standup for showing Saras off. Two pretend teammates (Priya and Arjun) join the
+call as extra bots and say their lines; Saras joins as usual and answers for real: instant answers from
+`update.md`, Gemini for the rest, your cloned voice. You are in the call too and say one line.
+
+Run it in a GitHub Codespace ([docs/codespaces.md](codespaces.md)). On an Apple Silicon Mac the bots are slow and
+drop audio, because Attendee's Chrome is built for Intel and has to be translated.
+
+## The runbook
 
 ```bash
-saras prepare          # or write update.md by hand (Yesterday: / Today: / Blockers: lines)
-saras warm
-saras demo https://meet.google.com/abc-defg-hij
+git pull
+saras attendee up              # after the Codespace (re)starts; quick when already running
+saras demo --rehearse          # 2 minutes: the whole script in a simulated meeting, with the real Gemini
 ```
 
-1. The teammates' voices are made first, on your computer: macOS's built-in `say` (Veena and Rishi are Indian
-   English voices; add them in System Settings > Accessibility > Spoken Content > System Voice > Manage Voices),
-   or Kokoro on other systems (`pip install -e ".[local]"`).
-2. The bots start one after another (each takes about 2 minutes to knock on a laptop; starting them together
-   overloads it). Admit them
-   **one at a time**, in the order the terminal shows, when it says `>>> Admit ... now` (admitting two bots at the
-   same moment can break one). A teammate that fails is started once more.
-3. Saras introduces itself and voices its answers ahead (about 30 seconds), then the script starts.
-4. Lines marked `who = "you"` are printed in the terminal for you to say. The script waits for you (up to 30 s).
-5. At the end the teammates leave, then Saras leaves and sends the briefing.
+The rehearsal checks your settings, update and Gemini key, then plays the script against Saras in a simulated
+call that has the real call's timing problems (late captions, a drifting audio clock, Saras's own voice coming
+back). It must end with **REHEARSAL PASSED**. If it lists something to fix, fix that first.
 
-Change the script by copying `demo/standup.toml` and passing `--script my-demo.toml`. `{owner}` becomes your name;
-`wait_for_saras = true` makes the next line wait until Saras has answered.
+Then, for real:
 
-Each bot runs its own browser inside Attendee's Docker containers. If a bot fails to join, give Docker more
-memory (Docker Desktop > Settings > Resources: 6 GB or more for three bots).
+1. Create a meeting at meet.google.com/new, join it, and start recording your screen.
+2. In the Codespace:
 
+   ```bash
+   saras demo https://meet.google.com/abc-defg-hij
+   ```
 
-**On an Apple Silicon Mac** the bots are slow and drop audio (Attendee's Chrome is Intel-only and gets translated).
-Run the demo in a free GitHub Codespace instead: [docs/codespaces.md](codespaces.md).
+   It checks everything again and starts the GPU itself if it is not running (1-3 minutes).
+3. Admit **Saras**, then **Priya**, then **Arjun**, one at a time, when the terminal says `>>> Admit ... now`.
+4. When the terminal shows **YOUR LINE**, say it.
+5. At the end everyone leaves and Saras emails the briefing.
+
+## What the script asks, and what Saras answers
+
+| Line | Saras |
+|---|---|
+| Priya: "Saras, what's (you)'s update?" | your whole update, instantly |
+| Arjun: "Is anything blocking (you)?" | your Blockers line, instantly |
+| Priya: "What is (you) working on today?" | your Today line, instantly |
+| Priya: "Can (you) finish the API docs by Friday?" | "I'll pass that to (you)" (never promises) |
+| Arjun: "How did the login fix go?" | "Let me check.", then Gemini's answer from your update |
+
+## update.md
+
+Three lines, with these labels:
+
+```
+Yesterday: Ada finished the login fix and it is now merged.
+Today: Ada is working on the API docs.
+Blockers: Waiting on API keys from Divya.
+```
+
+Saras picks up changes to `update.md` (and `saras note`) during the meeting.
+
+## Changing the script
+
+Copy `demo/standup.toml`, edit the lines, and pass `--script my-demo.toml` (to the rehearsal too). `{owner}` becomes
+your name; `wait_for_saras = true` makes the next line wait until Saras has answered; `who = "you"` lines are yours.

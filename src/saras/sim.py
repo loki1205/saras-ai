@@ -1,4 +1,5 @@
-"""A simulated Google Meet call with the timing problems of the real one, for end-to-end demo rehearsals.
+"""A simulated Google Meet call with the timing problems of the real one, for demo rehearsals
+(`saras demo --rehearse`) and the end-to-end tests.
 
 What it reproduces (all seen in real runs):
 - Meet's captions arrive late (about 1-2.5 s after the words), stamped with the real time.
@@ -18,10 +19,10 @@ from collections.abc import AsyncIterator
 
 import numpy as np
 
-from saras.adapter import MeetingAdapter, PcmSource, SpeechHandle
-from saras.speech.sentences import split_sentences
-from saras.speech.types import SpeechService, Transcription
-from saras.types import AudioFrame, Caption, ChatMessage, JoinMode, Participant, ParticipantEvent, Status, StatusEvent
+from .adapter import MeetingAdapter, PcmSource, SpeechHandle
+from .speech.sentences import split_sentences
+from .speech.types import SpeechService, Transcription
+from .types import AudioFrame, Caption, ChatMessage, JoinMode, Participant, ParticipantEvent, Status, StatusEvent
 
 RATE = 16000
 CHUNK_S = 0.1
@@ -84,6 +85,7 @@ class SimSpeech(SpeechService):
         self.lines, self.transcribe_s = lines, transcribe_s
         self.spoken: list[str] = []
         self.prompt = ""
+        self.on_speak = None  # rehearsals print what Saras says
 
     async def transcribe(self, pcm: bytes, **_) -> Transcription:
         await asyncio.sleep(self.transcribe_s)
@@ -91,6 +93,8 @@ class SimSpeech(SpeechService):
 
     async def speak(self, text: str) -> AsyncIterator[bytes]:
         self.spoken.append(text)
+        if self.on_speak:
+            self.on_speak(text)
         for sentence in split_sentences(text):
             await asyncio.sleep(0.15)  # making the audio
             secs = min(4.0, max(0.6, 0.06 * len(sentence)))
@@ -245,3 +249,19 @@ class SimMeeting(MeetingAdapter):
                 self._frames.put_nowait(frame)
             next_t += CHUNK_S
             await asyncio.sleep(max(0.0, next_t - time.monotonic()))
+
+
+class SimActor:
+    """A teammate in the simulated call: its `voice` chunks are the line's text."""
+
+    def __init__(self, meeting: SimMeeting, name: str):
+        self.meeting, self.name = meeting, name
+
+    async def speak(self, chunks):
+        text = chunks[0].decode()
+        done = asyncio.ensure_future(self.meeting.say_line(self.name, text))
+
+        class _H:
+            async def wait(self):
+                await done
+        return _H()
