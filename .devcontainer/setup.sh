@@ -14,15 +14,7 @@ python -m pip install -q -e ".[dev,modal,local]"
 # (torch.jit.script is gone) and is not needed: Saras uses the small English model. Remove it.
 python -m pip uninstall -y -q spacy-curated-transformers curated-transformers curated-tokenizers || true
 
-if [ ! -f saras.toml ]; then
-  if [ -n "${SARAS_TOML:-}" ]; then
-    printf '%s\n' "$SARAS_TOML" > saras.toml
-    echo "saras.toml written from the SARAS_TOML secret."
-  else
-    cp saras.example.toml saras.toml
-    echo "saras.toml copied from the example: paste your own in (see docs/codespaces.md)."
-  fi
-fi
+bash .devcontainer/config.sh
 touch .env && chmod 600 .env
 
 echo

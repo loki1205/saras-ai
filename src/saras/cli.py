@@ -289,6 +289,9 @@ async def _echo_call(settings: Settings, args) -> int:
 async def attend_url(settings: Settings, url: str, mode: JoinMode, update_path: Path, local: bool, title: str = "",
                      signals: bool = True, on_start=None, force_notetaker: bool = False, speak_anyway: bool = False):
     """Join `url`, take part, leave, and send the briefing. Used by `saras attend` and by the daemon."""
+    if settings.owner.name.strip() == "Your Name":
+        raise ConfigError("saras.toml is still the example (owner \"Your Name\"). Put your own saras.toml here "
+                          "(copy it from your other computer), or run `saras init --only you`.")
     from .brain.attend import Attend, read_text
     from .brain.llm import GeminiLLM
 

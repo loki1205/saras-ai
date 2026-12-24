@@ -131,7 +131,8 @@ class Router:
 
     def route(self, text: str, others: Iterable[str] = ()) -> str | None:
         text = (text or "").strip()
-        if len(text) < 4 or not self.addressed(text, others):
+        # Standup questions are short. A long line is someone's own update, or Whisper making things up.
+        if len(text) < 4 or len(text) > 200 or not self.addressed(text, others):
             return None
         if _REQUEST.search(text):
             return "defer"

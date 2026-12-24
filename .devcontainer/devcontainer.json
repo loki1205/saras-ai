@@ -9,6 +9,7 @@
   },
   "hostRequirements": { "cpus": 4, "memory": "16gb" },
   "postCreateCommand": "bash .devcontainer/setup.sh",
+  "postStartCommand": "bash .devcontainer/config.sh",
   "forwardPorts": [8787],
   "portsAttributes": { "8787": { "label": "Saras review page" } },
   "secrets": {

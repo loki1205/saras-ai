@@ -174,3 +174,26 @@ async def test_a_question_split_by_a_pause_is_routed_whole(fake, make_adapter, t
     text = att._route_text("Ada?", (100.5, 101.0))
     assert text == "Is anything blocking Ada?" and att.router.route(text) == "blockers"
     assert att._route_text("Ada?", (110.0, 111.0)) == "Ada?"  # too long ago: not the same question
+
+
+def test_long_lines_are_never_answered_quickly(owner):
+    junk = "So, can we choose those for the team? " * 8  # a long ramble, or Whisper making things up
+    assert router(owner).route(junk + " Ada?") is None
+
+
+async def test_saras_will_not_join_as_the_example_owner(settings):
+    import pytest
+    from saras.cli import attend_url
+    from saras.settings import ConfigError
+    from saras.types import JoinMode
+    ex = dataclasses.replace(settings, owner=dataclasses.replace(settings.owner, name="Your Name"))
+    with pytest.raises(ConfigError, match="example"):
+        await attend_url(ex, "https://meet.google.com/abc-defg-hij", JoinMode.GUEST, tmp := __import__("pathlib").Path("u.md"), False)
+
+
+def test_copied_secrets_lose_quotes_and_carriage_returns(tmp_path):
+    from saras.settings import load_settings
+    cfg = tmp_path / "saras.toml"
+    cfg.write_text('[owner]\nname = "Ada"\n', encoding="utf-8")
+    s = load_settings(str(cfg), env={"GEMINI_API_KEY": '"abc123"\r', "ATTENDEE_API_KEY": " k \r"}, env_file=tmp_path / ".env")
+    assert s.gemini_api_key == "abc123" and s.attendee_api_key == "k"

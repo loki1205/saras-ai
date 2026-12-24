@@ -193,7 +193,8 @@ def load_settings(
 ) -> Settings:
     """Read saras.toml (or $SARAS_CONFIG) and .env. Real environment variables win over .env."""
     merged = parse_env_file(Path(env_file))
-    merged.update(os.environ if env is None else env)
+    # Values copied around (a Windows .env, a GitHub secret) can carry quotes, a trailing \r or spaces.
+    merged.update({k: v.strip().strip("'\"").strip() for k, v in (os.environ if env is None else env).items()})
 
     path = Path(config_path or merged.get("SARAS_CONFIG") or "saras.toml")
     if not path.is_file():
