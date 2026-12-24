@@ -62,6 +62,9 @@ class GoogleMeetAdapter(MeetingAdapter):
         self.settings = settings
         self.bot_name: str | None = None  # the name shown in the meeting; default "Saras (<owner>'s AI assistant)"
         self.last_reason = ""
+        # Demo teammates only speak: no captions (enabling them clicks through Meet's menus, which is where
+        # bots fail with ui_element_not_found on a busy computer) and no recording (saves CPU).
+        self.lightweight = False
         self.client = client or AttendeeClient(settings.attendee_base_url, settings.require_api_key())
         self.audio = audio or RealtimeAudioServer(resolve_bind_host(settings.realtime_host), settings.realtime_port)
         self._status: EventBus[StatusEvent] = EventBus()
@@ -172,6 +175,9 @@ class GoogleMeetAdapter(MeetingAdapter):
                 **({"login_mode": "always"} if mode is JoinMode.SIGNED_IN else {}),
             },
         }
+        if self.lightweight:
+            payload["transcription_settings"] = {"enabled": False}
+            payload["recording_settings"] = {"format": "none"}
         bot = await self.client.create_bot(payload)
         self.bot_id = bot["id"]
         self.audio.bot_id = self.bot_id

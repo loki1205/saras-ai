@@ -68,3 +68,14 @@ def test_voice_falls_back_to_one_that_is_installed():
     assert pick_say_voice(("Veena",), {"Daniel"}) == ""
     s = load_script(ROOT / DEFAULT_SCRIPT, "Ada")
     assert s.actors[0].say_voice[0] == "Veena" and len(s.actors[0].say_voice) > 1
+
+
+async def test_teammate_bots_skip_captions_and_recording(fake, make_adapter):
+    from saras.types import JoinMode
+    a = await make_adapter()
+    a.bot_name, a.lightweight = "Priya", True
+    await a.join("https://meet.google.com/abc-defg-hij", JoinMode.GUEST)
+    p = fake.last_bot.payload
+    assert p["bot_name"] == "Priya"
+    assert p["transcription_settings"] == {"enabled": False} and p["recording_settings"] == {"format": "none"}
+    await a.leave()

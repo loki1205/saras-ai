@@ -217,6 +217,7 @@ async def run_demo(settings: Settings, url: str, script_path: Path, update_path:
     for i, a in enumerate(script.actors):
         ad = GoogleMeetAdapter(actor_settings(settings, i))
         ad.bot_name = a.name
+        ad.lightweight = True
         actors[a.name] = ad
 
     started: asyncio.Future = asyncio.get_running_loop().create_future()
@@ -242,6 +243,7 @@ async def run_demo(settings: Settings, url: str, script_path: Path, update_path:
                 if attempt == 2:
                     ad = GoogleMeetAdapter(actor_settings(settings, i + len(actors)))  # a fresh bot on a new audio port
                     ad.bot_name = name
+                    ad.lightweight = True
                     actors[name] = ad
                 await ad.join(url, JoinMode.GUEST)
                 print(f"  {name} is asking to join: click Admit for {name}" + (" again" if attempt == 2 else ""))
