@@ -197,3 +197,14 @@ def test_copied_secrets_lose_quotes_and_carriage_returns(tmp_path):
     cfg.write_text('[owner]\nname = "Ada"\n', encoding="utf-8")
     s = load_settings(str(cfg), env={"GEMINI_API_KEY": '"abc123"\r', "ATTENDEE_API_KEY": " k \r"}, env_file=tmp_path / ".env")
     assert s.gemini_api_key == "abc123" and s.attendee_api_key == "k"
+
+
+async def test_real_time_wins_when_the_audio_clock_has_drifted(fake, make_adapter, tmp_path):
+    from saras.speech.types import SpeechSegment
+    from saras.types import Caption
+    a = await make_adapter()
+    att = Attend(a, FakeSpeechService([]), ScriptedLLM(), a.settings, update=UPDATE, meetings_dir=tmp_path / "m")
+    att._captions.append(Caption("Saras (Ada's AI assistant)", "it is now merged", 1_798_117_587.0, 1_798_117_590.0))
+    att._captions.append(Caption("Arjun", "Is anything blocking Ada?", 1_798_117_606.0, 1_798_117_608.0))
+    seg = SpeechSegment(b"", 1_798_117_587.7, 1_798_117_589.4)  # audio clock ~18 s behind: matches Saras's caption
+    assert att._speaker(seg, (1_798_117_606.3, 1_798_117_608.0)) == "Arjun"

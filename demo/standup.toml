@@ -26,7 +26,7 @@ say = "Morning! Yesterday I finished the payment retry logic. Today I'm writing 
 
 [[line]]
 who = "you"
-say = "Hi everyone. I'm in another meeting, so Saras will give my update today."
+say = "Hi everyone, sorry, I'm in another meeting at the same time today."
 
 [[line]]
 who = "Priya"

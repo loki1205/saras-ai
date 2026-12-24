@@ -17,6 +17,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -175,16 +176,24 @@ class Director:
         await wait_until(lambda: not self._saras_busy(), 60)
         await asyncio.sleep(0.8)
 
-    async def wait_for_you(self, heard_before: int) -> None:
+    async def wait_for_you(self, heard_before: int, since: float) -> None:
+        """Until you have spoken (Meet's captions show it first), then until Saras is quiet if it answered you."""
         rec = self.attend.record
         others = {a.name for a in self.script.actors}
 
+        def is_you(name: str) -> bool:
+            return name not in others and name != "Unknown" and not self.attend.attendant.is_self(name)
+
         def you_spoke() -> bool:
-            return any(u.speaker not in others and not self.attend.attendant.is_self(u.speaker)
-                       for u in rec.transcript[heard_before:])
+            caps = [c for c in list(self.attend._captions) if c.start >= since - 1.0]
+            return any(is_you(c.speaker) for c in caps) or any(is_you(u.speaker) for u in rec.transcript[heard_before:])
+        said_before = len(rec.said)
         if not await wait_until(you_spoke, 30):
             log.info("demo: did not hear you, going on")
-        await asyncio.sleep(1.0)
+        await asyncio.sleep(2.5)  # your last words, and a moment for Saras to decide whether to answer
+        if len(rec.said) > said_before or self._saras_busy():
+            await wait_until(lambda: not self._saras_busy(), 60)
+            await asyncio.sleep(0.8)
 
     async def run(self) -> None:
         for i, ln in enumerate(self.script.lines):
@@ -192,9 +201,10 @@ class Director:
                 print("Saras has left: stopping the script.")
                 return
             said_before, heard_before = len(self.attend.record.said), len(self.attend.record.transcript)
+            since = time.time()
             if ln.who == "you":
                 print(f"\n>>> YOUR LINE, say it now: \"{ln.text}\"\n", flush=True)
-                await self.wait_for_you(heard_before)
+                await self.wait_for_you(heard_before, since)
             else:
                 print(f"  {ln.who}: {ln.text}", flush=True)
                 handle = await self.actors[ln.who].speak(self.script.voices[str(i)])

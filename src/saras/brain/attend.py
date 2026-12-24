@@ -296,10 +296,13 @@ class Attend:
 
     def _speaker(self, seg: SpeechSegment, wall: tuple[float, float] | None) -> str:
         caps = list(self._captions)
-        who = match_speaker(seg.start, seg.end, caps)
-        if who == UNKNOWN and wall is not None and caps and caps[-1].start > 1e9:  # captions in real time
+        if wall is not None and caps and caps[-1].start > 1e9:  # Meet's captions carry the real time
+            # The audio's own clock drifts behind on a busy machine (dropped frames), and then it matches the
+            # wrong caption, often Saras's own. The real time at which the line ended does not drift.
             who = match_speaker(wall[0] - 0.7, wall[1] + 0.7, caps)
-        return who
+            if who != UNKNOWN or abs(wall[1] - seg.end) > 2.0:
+                return who
+        return match_speaker(seg.start, seg.end, caps)
 
     def _route_text(self, text: str, wall: tuple[float, float] | None) -> str:
         """This line plus the pieces just before it: a pause can split "Is anything blocking" from "Ada?"."""
