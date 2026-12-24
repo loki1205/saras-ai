@@ -305,6 +305,9 @@ class Attendant:
             await self._speak(reply, "chime_in", d.reason, ended_at)
             return
         if d.gave_update:
+            if self.update_given:  # given meanwhile (a quick answer won the race): never twice in a row
+                log.info("reply dropped: the update was already given")
+                return
             self.update_given = True
         await self._speak(reply, "speak", d.reason, ended_at)
 

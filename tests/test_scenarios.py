@@ -338,3 +338,14 @@ async def test_update_is_not_repeated_once_given(owner):
     await room.hear("Bob", "Ada, your update?")
     await room.hear("Bob", "Ada, your update?")
     assert "already given: yes" in brain_calls(room)[-1][1]
+
+
+async def test_the_update_is_never_given_twice_when_a_quick_answer_wins_the_race(owner):
+    room = Room(owner, {"No blockers": d("speak", "Ada finished the login fix yesterday.", gave_update=True)})
+    u = Utterance("Arjun", "Yesterday I finished retries. No blockers.", "en", 0.0, 2.0)
+    room.clock = u.end
+    task = room.att.on_utterance(u)  # the brain starts deciding to give the update after Arjun...
+    room.att.update_given = True  # ...but a quick answer to "Saras, your update?" got there first
+    await task
+    await room.att.idle()
+    assert room.spoken == []
