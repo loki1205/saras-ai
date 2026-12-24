@@ -299,7 +299,11 @@ class Attend:
         if wall is not None and caps and caps[-1].start > 1e9:  # Meet's captions carry the real time
             # The audio's own clock drifts behind on a busy machine (dropped frames), and then it matches the
             # wrong caption, often Saras's own. The real time at which the line ended does not drift.
-            who = match_speaker(wall[0] - 0.7, wall[1] + 0.7, caps)
+            lo, hi = wall[0] - 0.7, wall[1] + 0.7
+            # Someone else's caption overlapping this line wins over Saras's own: Saras's earlier words can
+            # still be on screen while the next person asks a question.
+            others = [c for c in caps if not self.attendant.is_self(c.speaker) and min(hi, c.end) - max(lo, c.start) >= 0.2]
+            who = match_speaker(lo, hi, others) if others else match_speaker(lo, hi, caps)
             if who != UNKNOWN or abs(wall[1] - seg.end) > 2.0:
                 return who
         return match_speaker(seg.start, seg.end, caps)

@@ -208,3 +208,31 @@ async def test_real_time_wins_when_the_audio_clock_has_drifted(fake, make_adapte
     att._captions.append(Caption("Arjun", "Is anything blocking Ada?", 1_798_117_606.0, 1_798_117_608.0))
     seg = SpeechSegment(b"", 1_798_117_587.7, 1_798_117_589.4)  # audio clock ~18 s behind: matches Saras's caption
     assert att._speaker(seg, (1_798_117_606.3, 1_798_117_608.0)) == "Arjun"
+
+
+async def test_another_speaker_beats_sarass_lingering_caption(fake, make_adapter, tmp_path):
+    from saras.speech.types import SpeechSegment
+    from saras.types import Caption
+    a = await make_adapter()
+    att = Attend(a, FakeSpeechService([]), ScriptedLLM(), a.settings, update=UPDATE, meetings_dir=tmp_path / "m")
+    att._captions.append(Caption(a.settings.owner.bot_display_name, "while waiting on keys", 1_798_118_082.1, 1_798_118_086.0))
+    att._captions.append(Caption("Arjun", "Is anything blocking Ada?", 1_798_118_086.4, 1_798_118_087.0))
+    seg = SpeechSegment(b"", 1_798_118_069.6, 1_798_118_071.4)
+    assert att._speaker(seg, (1_798_118_085.4, 1_798_118_087.2)) == "Arjun"
+
+
+async def test_a_late_caption_of_the_question_does_not_stop_saras(settings):
+    import time as _t
+    from saras.brain.engine import Attendant
+    from saras.types import Caption
+    stopped = []
+    att = Attendant.__new__(Attendant)
+    att.is_self = lambda n: False
+    att._last_other = 0; att._gap_u = None; att._barge = asyncio.Event()
+    att._speaking = True; att._speak_clock = 50.0; att._speak_wall = _t.time(); att._since = {}
+    att.interrupt_s = 0.5
+    att._interrupt = lambda who: stopped.append(who)
+    att.on_caption(Caption("Priya", "what is Ada working on today?", _t.time() - 4, _t.time() + 1))  # the question, late
+    assert stopped == []
+    att.on_caption(Caption("Priya", "wait, one more thing", _t.time() + 0.1, _t.time() + 2))  # really talking over Saras
+    assert stopped == ["Priya"]

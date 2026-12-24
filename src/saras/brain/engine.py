@@ -71,6 +71,8 @@ class Attendant:
         self._handle: Handle | None = None
         self._stop_asked = False
         self._speak_clock = 0.0
+        self._speak_wall = 0.0  # real time when Saras started speaking
+        self._gap_wall = 0.0
         self._since: dict[str, float] = {}
         self.spoke_until = -1e9  # recording time when Saras last stopped speaking (its own echo comes after)
         self._stages: dict[float, dict[str, float]] = {}  # per reply, keyed by when the utterance ended: for the timing log
@@ -87,11 +89,17 @@ class Attendant:
             return
         now = asyncio.get_running_loop().time()
         self._last_other = now
-        if self._gap_u is not None and cap.end > self._gap_u.end + CAPTION_SLACK_S:
-            self._barge.set()
-        if not self._speaking or cap.end <= self._speak_clock:
+        # Meet's captions carry the real time, while the audio clock can drift tens of seconds behind on a busy
+        # machine. Compare real-time captions with real time: a caption that started before Saras's turn (the
+        # question itself, arriving late) is not someone talking over Saras.
+        real = cap.start > 1e9
+        if self._gap_u is not None:
+            if (cap.start > self._gap_wall if real else cap.end > self._gap_u.end + CAPTION_SLACK_S):
+                self._barge.set()
+        speak_from = self._speak_wall if real else self._speak_clock
+        if not self._speaking or cap.end <= speak_from or (real and cap.start < speak_from - 0.3):
             return
-        overlap = cap.end - max(cap.start, self._speak_clock)
+        overlap = cap.end - max(cap.start, speak_from)
         first = self._since.setdefault(cap.speaker, now)
         if overlap >= self.interrupt_s or now - first >= self.interrupt_s:
             self._interrupt(cap.speaker)
@@ -235,6 +243,7 @@ class Attendant:
             return
         self._barge.clear()
         self._gap_u = u
+        self._gap_wall = time.time() - 0.3  # real time: captions that start after this are new speech
         loop = asyncio.get_running_loop()
         stages = self._stages.setdefault(ended_at, {})
         stages["heard"] = loop.time() - ended_at  # transcription and speaker matching
@@ -337,6 +346,7 @@ class Attendant:
         loop = asyncio.get_running_loop()
         first: list[float] = []
         self._speak_clock = self.clock()
+        self._speak_wall = time.time()
         self._since.clear()
         self._stop_asked = False
         self._speaking = True
