@@ -6,6 +6,7 @@ Built on Story 1's adapter (audio, captions, `speak()`/`stop()`) and Story 2's s
 from __future__ import annotations
 
 import asyncio
+import collections
 import time
 from collections import deque
 from pathlib import Path
@@ -16,7 +17,7 @@ from ..logs import log
 from ..session import CallSession
 from ..settings import Settings
 from ..speech.echo import CAPTION_KEEP_S
-from ..speech.matching import match_speaker
+from ..speech.matching import UNKNOWN, match_speaker
 from ..speech.types import SpeechSegment, SpeechService, Utterance
 from ..speech.vad import VadSegmenter, segments
 from ..types import AudioFrame, Caption, JoinMode
@@ -47,6 +48,7 @@ class Attend:
         self.segmenter = segmenter or VadSegmenter()
         self.segmenter.on_pause = self._on_pause
         self._early: dict[int, asyncio.Future] = {}
+        self._recent: collections.deque = collections.deque(maxlen=6)  # (wall time it ended, text) of recent lines
         self.router = None  # quick answers: set below once the update is known
         self.caption_wait = caption_wait
         self.meetings_dir = meetings_dir or settings.state_dir / "meetings"
@@ -247,7 +249,7 @@ class Attend:
         prev: asyncio.Future | None = None
         async for seg in segments(frames, self.segmenter):
             fut = asyncio.get_running_loop().create_future()
-            t = asyncio.create_task(self._handle(seg, prev, fut, asyncio.get_running_loop().time()))
+            t = asyncio.create_task(self._handle(seg, prev, fut, asyncio.get_running_loop().time(), time.time()))
             pending.add(t)
             t.add_done_callback(pending.discard)
             prev = fut
@@ -263,7 +265,9 @@ class Attend:
     def _on_pause(self, early_id: int, pcm: bytes) -> None:
         """The speaker paused: start transcribing now, while the segmenter waits to be sure the turn is over."""
         self._set_name_prompt()
-        self._early[early_id] = asyncio.ensure_future(self.speech.transcribe(pcm))
+        fut = asyncio.ensure_future(self.speech.transcribe(pcm))
+        fut.add_done_callback(lambda f: f.cancelled() or f.exception())  # an unused one may fail: never "never retrieved"
+        self._early[early_id] = fut
         for k in [k for k in self._early if k < early_id - 20]:  # keep only recent ones
             self._early.pop(k).cancel()
 
@@ -280,7 +284,31 @@ class Attend:
         except Exception:
             return []
 
-    async def _handle(self, seg: SpeechSegment, prev: asyncio.Future | None, done: asyncio.Future, cut: float) -> None:
+    def _wall_span(self, seg: SpeechSegment, wall_cut: float) -> tuple[float, float]:
+        """When this speech happened by the computer's clock. On a busy computer Attendee drops audio, so the
+        audio's own clock falls behind; Meet's captions are stamped with the real time."""
+        from ..speech.vad import WINDOW_S
+        sg = self.segmenter
+        tail = max(0, getattr(sg, "end_windows", 13) - getattr(sg, "pad_windows", 3)) * WINDOW_S
+        end = wall_cut - tail
+        return end - (seg.end - seg.start), end
+
+    def _speaker(self, seg: SpeechSegment, wall: tuple[float, float] | None) -> str:
+        caps = list(self._captions)
+        who = match_speaker(seg.start, seg.end, caps)
+        if who == UNKNOWN and wall is not None and caps and caps[-1].start > 1e9:  # captions in real time
+            who = match_speaker(wall[0] - 0.7, wall[1] + 0.7, caps)
+        return who
+
+    def _route_text(self, text: str, wall: tuple[float, float] | None) -> str:
+        """This line plus the pieces just before it: a pause can split "Is anything blocking" from "Ada?"."""
+        if wall is None:
+            return text
+        recent = [t for end, t in self._recent if end >= wall[0] - 1.5]
+        return " ".join([*recent, text])
+
+    async def _handle(self, seg: SpeechSegment, prev: asyncio.Future | None, done: asyncio.Future, cut: float,
+                      wall_cut: float | None = None) -> None:
         try:
             t0 = asyncio.get_running_loop().time()
             try:
@@ -292,19 +320,24 @@ class Attend:
                 return
             text = tr.text.strip()
             stt_s = asyncio.get_running_loop().time() - t0
+            wall = self._wall_span(seg, wall_cut) if wall_cut is not None else None
             # Answer at once from what is ready, before waiting for captions or for earlier lines: only when
             # Saras is not talking and this is not the tail of its own voice.
             answered = acked = False
             if (self.router is not None and seg.start > self.attendant.spoke_until + 0.3
                     and self.attendant.can_answer_now() and not parse_spoken_command(text)):
-                kind = self.router.route(text, self._others())
+                kind = self.router.route(self._route_text(text, wall), self._others())
                 if kind:
-                    who = match_speaker(seg.start, seg.end, list(self._captions))
+                    who = self._speaker(seg, wall)
                     if not self.attendant.is_self(who):
                         answered = self.attendant.quick(kind, text, who, cut)
                         acked = kind == "acknowledge"
             await asyncio.sleep(self.caption_wait)  # captions trail the audio a little
-            u = Utterance(match_speaker(seg.start, seg.end, list(self._captions)), text,
+            if wall is not None:
+                self._recent.append((wall[1], text))
+                if answered:
+                    self._recent.clear()
+            u = Utterance(self._speaker(seg, wall), text,
                           tr.language, seg.start, seg.end)
             if prev is not None:
                 await asyncio.wait({prev})

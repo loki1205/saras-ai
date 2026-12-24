@@ -153,3 +153,24 @@ async def test_the_watcher_notices_update_and_note_changes(tmp_path, settings, m
     task.cancel()
     assert any(u and "another thing" in u for u, _ in calls)
     assert any(c == "ctx" for _, c in calls)
+
+
+async def test_speaker_is_found_by_real_time_when_the_audio_clock_lags(fake, make_adapter, tmp_path):
+    from saras.speech.types import SpeechSegment
+    from saras.types import Caption
+    a = await make_adapter()
+    att = Attend(a, FakeSpeechService([]), ScriptedLLM(), a.settings, update=UPDATE, meetings_dir=tmp_path / "m")
+    att._captions.append(Caption("Priya", "Saras, what's the update?", 1_798_106_709.0, 1_798_106_712.0))
+    seg = SpeechSegment(b"", 1_798_106_680.0, 1_798_106_683.0)  # the audio clock is ~29 s behind
+    assert att._speaker(seg, None) == "Unknown"
+    assert att._speaker(seg, (1_798_106_709.2, 1_798_106_712.2)) == "Priya"
+
+
+async def test_a_question_split_by_a_pause_is_routed_whole(fake, make_adapter, tmp_path, owner):
+    a = await make_adapter()
+    att = Attend(a, FakeSpeechService([]), ScriptedLLM(), dataclasses.replace(a.settings, quick_answers=True),
+                 update=UPDATE, meetings_dir=tmp_path / "m")
+    att._recent.append((100.0, "Is anything blocking"))
+    text = att._route_text("Ada?", (100.5, 101.0))
+    assert text == "Is anything blocking Ada?" and att.router.route(text) == "blockers"
+    assert att._route_text("Ada?", (110.0, 111.0)) == "Ada?"  # too long ago: not the same question

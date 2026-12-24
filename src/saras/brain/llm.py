@@ -58,8 +58,8 @@ class GeminiLLM(LLM):
         try:
             return await self._post(model, system, prompt, max_tokens, thinking_off=True)
         except LLMError as e:
-            # Some newer models reject a thinking budget of 0: ask again with their default setting.
-            if "400" in str(e) and "think" in str(e).lower():
+            # Some models reject a thinking budget of 0 ("invalid argument"): ask again with their default setting.
+            if "returned 400" in str(e):
                 return await self._post(model, system, prompt, max_tokens, thinking_off=False)
             raise
 

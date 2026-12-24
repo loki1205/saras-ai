@@ -202,3 +202,21 @@ def test_brain_settings(tmp_path):
     from saras.settings import ConfigError
     with pytest.raises(ConfigError, match="GEMINI_API_KEY"):
         d.require_gemini_key()
+
+
+async def test_fallback_model_that_rejects_thinking_budget_is_asked_again_without_it():
+    from saras.brain.llm import GeminiLLM, LLMError
+
+    sent = []
+
+    class G(GeminiLLM):
+        async def _post(self, model, system, prompt, max_tokens, thinking_off):
+            sent.append((model, thinking_off))
+            if model == "main":
+                raise LLMError("Gemini returned 503: busy", retryable=True)
+            if thinking_off:
+                raise LLMError("Gemini returned 400: Request contains an invalid argument.")
+            return "ok"
+
+    assert await G("k", "main", fallback_model="lite").complete("s", "p") == "ok"
+    assert sent == [("main", True), ("lite", True), ("lite", False)]
