@@ -156,4 +156,4 @@ MIT, see `LICENSE`.
 | 9 | Local install and setup | 2. Daily use | 10 |
 
 
-**Demo:** `saras demo <meet-link>` runs a scripted 1-2 minute standup with pretend teammates and Saras answering for real. See [docs/demo.md](docs/demo.md).
+**Demo:** `saras demo <meet-link>` runs a scripted 1-2 minute standup with pretend teammates and Saras answering for real. See [docs/demo.md](docs/demo.md). On an Apple Silicon Mac, run it in a free GitHub Codespace: [docs/codespaces.md](docs/codespaces.md).

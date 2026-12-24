@@ -1,0 +1,24 @@
+{
+  // GitHub Codespaces: a free Intel (amd64) Linux machine in the cloud.
+  // Attendee's bots run Chrome built for Intel; on an Apple Silicon Mac Docker has to translate it and the bots
+  // become slow and flaky. Here they run natively. See docs/codespaces.md.
+  "name": "Saras",
+  "image": "mcr.microsoft.com/devcontainers/python:1-3.12-bookworm",
+  "features": {
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {}
+  },
+  "hostRequirements": { "cpus": 4, "memory": "16gb" },
+  "postCreateCommand": "bash .devcontainer/setup.sh",
+  "forwardPorts": [8787],
+  "portsAttributes": { "8787": { "label": "Saras review page" } },
+  "secrets": {
+    "GEMINI_API_KEY": { "description": "Gemini API key (paid tier), the same as in your .env" },
+    "MODAL_TOKEN_ID": { "description": "Modal token id, the same as in your .env" },
+    "MODAL_TOKEN_SECRET": { "description": "Modal token secret, the same as in your .env" },
+    "SARAS_SPEECH_SECRET": { "description": "The same SARAS_SPEECH_SECRET as in your .env (it must match the deployed speech app)" },
+    "GMAIL_ADDRESS": { "description": "Optional: Gmail that sends the briefing" },
+    "GMAIL_APP_PASSWORD": { "description": "Optional: its app password" },
+    "SARAS_GITHUB_TOKEN": { "description": "Optional: read-only GitHub token for your work activity" },
+    "SARAS_TOML": { "description": "Optional: the whole text of your saras.toml (written to saras.toml on first start)" }
+  }
+}

@@ -27,3 +27,7 @@ Change the script by copying `demo/standup.toml` and passing `--script my-demo.t
 
 Each bot runs its own browser inside Attendee's Docker containers. If a bot fails to join, give Docker more
 memory (Docker Desktop > Settings > Resources: 6 GB or more for three bots).
+
+
+**On an Apple Silicon Mac** the bots are slow and drop audio (Attendee's Chrome is Intel-only and gets translated).
+Run the demo in a free GitHub Codespace instead: [docs/codespaces.md](codespaces.md).

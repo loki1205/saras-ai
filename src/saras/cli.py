@@ -86,7 +86,50 @@ def _attendee_up() -> int:
     code = _compose("up", "-d")
     if code == 0:
         print("Attendee is running at http://localhost:8000")
+        _ensure_attendee_key()
     return code
+
+
+_MAKE_KEY = """
+from accounts.models import Organization
+from bots.models import Project, ApiKey
+org = Organization.objects.filter(name="Saras").first() or Organization.objects.create(name="Saras")
+proj = Project.objects.filter(organization=org, name="Saras").first() or Project.objects.create(organization=org, name="Saras")
+_, key = ApiKey.create(project=proj, name="saras")
+print("SARAS_ATTENDEE_KEY=" + key)
+"""
+
+
+def _env_value(path: Path, key: str) -> str:
+    if not path.is_file():
+        return ""
+    for ln in path.read_text(encoding="utf-8").splitlines():
+        k, _, v = ln.strip().partition("=")
+        if k.strip() == key and not ln.strip().startswith("#"):
+            return v.strip().strip('"').strip("'")
+    return ""
+
+
+def _ensure_attendee_key(env_file: Path = Path(".env"), tries: int = 10, wait_s: float = 3.0) -> bool:
+    """No ATTENDEE_API_KEY yet? Make one inside Attendee and save it to .env: no sign-up or email needed."""
+    import time
+
+    from .local.envfile import set_env
+
+    if os.environ.get("ATTENDEE_API_KEY") or _env_value(env_file, "ATTENDEE_API_KEY"):
+        return True
+    for _ in range(tries):  # the app container may still be starting
+        r = subprocess.run(["docker", "compose", "-f", COMPOSE_FILE, "exec", "-T", "app", "python", "manage.py", "shell",
+                            "-c", _MAKE_KEY], capture_output=True, text=True)
+        key = next((ln.split("=", 1)[1].strip() for ln in r.stdout.splitlines() if ln.startswith("SARAS_ATTENDEE_KEY=")), "")
+        if key:
+            set_env(env_file, "ATTENDEE_API_KEY", key)
+            print("Created an Attendee API key for Saras and saved it in .env (ATTENDEE_API_KEY).")
+            return True
+        time.sleep(wait_s)
+    print("Could not create an Attendee API key by itself; make one at http://localhost:8000 (docs/attendee.md).",
+          file=sys.stderr)
+    return False
 
 
 def build_parser() -> argparse.ArgumentParser:

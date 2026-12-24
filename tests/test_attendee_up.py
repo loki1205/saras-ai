@@ -1,8 +1,14 @@
+import pytest
 """`saras attendee up` must work even when setup stopped early, and must set up Attendee's database every time."""
 import subprocess
 
 from saras import cli
 
+
+
+@pytest.fixture(autouse=True)
+def _key_already_set(monkeypatch):
+    monkeypatch.setenv("ATTENDEE_API_KEY", "set-by-test")  # so attendee up does not try to make one
 
 def _ok(stdout=""):
     return lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout, "")
@@ -62,3 +68,24 @@ def test_wrong_folder_says_so(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     assert cli._attendee_up() == 1
     assert "saras-ai folder" in capsys.readouterr().err
+
+
+def test_attendee_key_is_created_and_saved_when_missing(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from saras import cli
+
+    env = tmp_path / ".env"
+    env.write_text("GEMINI_API_KEY=x\n", encoding="utf-8")
+    monkeypatch.delenv("ATTENDEE_API_KEY", raising=False)
+    calls = []
+
+    def run(cmd, **kw):
+        calls.append(cmd)
+        return SimpleNamespace(returncode=0, stdout="noise\nSARAS_ATTENDEE_KEY=abc123\n", stderr="")
+
+    monkeypatch.setattr(cli.subprocess, "run", run)
+    assert cli._ensure_attendee_key(env, tries=1, wait_s=0)
+    assert "ATTENDEE_API_KEY=abc123" in env.read_text(encoding="utf-8")
+    assert "manage.py" in calls[0]
+    calls.clear()
+    assert cli._ensure_attendee_key(env, tries=1, wait_s=0) and calls == []  # already there: nothing to do
