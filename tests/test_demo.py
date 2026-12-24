@@ -12,7 +12,7 @@ ROOT = Path(__file__).parents[1]
 def test_the_shipped_script_loads_with_the_owners_name():
     s = load_script(ROOT / DEFAULT_SCRIPT, "Ada")
     assert [a.name for a in s.actors] == ["Priya", "Arjun"]
-    assert any("Ada's update" in ln.text for ln in s.lines)
+    assert any("over to you" in ln.text for ln in s.lines)
     assert all("{owner}" not in ln.text for ln in s.lines)
     assert sum(ln.wait_for_saras for ln in s.lines) >= 4
 

@@ -248,3 +248,8 @@ async def test_the_previous_speakers_caption_is_not_used_for_a_new_line(fake, ma
     seg = SpeechSegment(b"", 1.0, 4.0)
     assert att._speaker(seg, (1_798_118_045.5, 1_798_118_049.9)) == "Unknown"  # Arjun's caption is still coming
 
+
+
+def test_a_handover_with_someone_elses_update_gets_sarass_update(owner):
+    line = "Morning! Yesterday I finished the payment retry logic. Today I'm writing tests for it. No blockers. Saras, over to you."
+    assert router(owner).route(line) == "update"

@@ -37,7 +37,7 @@ Then, for real:
 
 | Line | Saras |
 |---|---|
-| Priya: "Saras, what's (you)'s update?" | your whole update, instantly |
+| Arjun, after his own update: "Saras, over to you." | your whole update, instantly |
 | Arjun: "Is anything blocking (you)?" | your Blockers line, instantly |
 | Priya: "What is (you) working on today?" | your Today line, instantly |
 | Priya: "Can (you) finish the API docs by Friday?" | "I'll pass that to (you)" (never promises) |

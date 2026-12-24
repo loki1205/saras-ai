@@ -23,7 +23,7 @@ ACKNOWLEDGEMENT = "Let me check."
 _LABEL = re.compile(r"^\s*(?:[-*]\s*)?(yesterday|today|blockers?)\s*[:\-–]\s*(.+?)\s*$", re.I)
 _NO_BLOCKERS = re.compile(r"^(none|no(ne)?\.?|nothing|n/?a|no blockers?)\.?$", re.I)
 
-_QUESTION = re.compile(r"\?|\b(what|what's|whats|how|how's|anything|any blockers?|tell us|share|go ahead|your turn|your update)\b", re.I)
+_QUESTION = re.compile(r"\?|\b(what|what's|whats|how|how's|anything|any blockers?|tell us|share|go ahead|your turn|your update|over to you)\b", re.I)
 # a question that starts with its verb ("Is anything blocking him", "Did Ada ..."), after fillers and names
 _LEAD = re.compile(r"^(?:(?:so|and|ok|okay|alright|right|now|then|hey|um|uh|saras),?\s+|\w+,\s+){0,3}?"
                    r"(is|are|was|were|does|did|has|have|any)\b", re.I)
@@ -34,7 +34,7 @@ _INTENTS = {
     "blockers": re.compile(r"\bblock\w*|\bstuck\b|\bimpediments?\b|\bwaiting (on|for)\b|\bbrought in\b", re.I),
     "yesterday": re.compile(r"\byesterday\b|\blast (day|time|standup)\b|\bdid (he|they)\b|\bget done\b", re.I),
     "today": re.compile(r"\btoday\b|\bworking on\b|\bdoing\b|\bup to\b|\bplans?\b|\bfocus\w*\b|\bnext\b", re.I),
-    "update": re.compile(r"\bupdates?\b|\bstatus\b|\bstand-?up\b|\byour turn\b|\bgo ahead\b|\bhow('?s| is) (he|it) (doing|going)\b", re.I),
+    "update": re.compile(r"\bupdates?\b|\bstatus\b|\bstand-?up\b|\byour turn\b|\bgo ahead\b|\bover to you\b|\bhow('?s| is) (he|it) (doing|going)\b", re.I),
 }
 
 

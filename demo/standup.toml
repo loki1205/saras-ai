@@ -22,11 +22,7 @@ say = "Good morning everyone, let's do a quick standup. Arjun, you go first."
 
 [[line]]
 who = "Arjun"
-say = "Morning! Yesterday I finished the payment retry logic. Today I'm writing tests for it. No blockers."
-
-[[line]]
-who = "Priya"
-say = "Thanks Arjun. Saras, what's {owner}'s update?"
+say = "Morning! Yesterday I finished the payment retry logic. Today I'm writing tests for it. No blockers. Saras, over to you."
 wait_for_saras = true
 
 [[line]]

@@ -213,6 +213,7 @@ class Director:
                     asyncio.ensure_future(self.you(ln.text))
                 await self.wait_for_you(heard_before, since)
             else:
+                await wait_until(lambda: not self.attend.attendant._speaking, 30)  # nobody talks over Saras
                 print(f"  {ln.who}: {ln.text}", flush=True)
                 handle = await self.actors[ln.who].speak(self.script.voices[str(i)])
                 await handle.wait()
