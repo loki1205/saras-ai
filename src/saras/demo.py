@@ -205,6 +205,19 @@ class Director:
                 await asyncio.sleep(ln.pause_s)
 
 
+async def self_admit(attend, settings: Settings) -> None:
+    """Wait until Saras is in (telling the user when to admit it)."""
+    adapter = attend.session.adapter
+    await wait_until(lambda: adapter.last_status in (Status.WAITING_TO_BE_ADMITTED, Status.JOINED)
+                     or attend.session.joined.is_set() or attend.session.closed.is_set(), settings.join_timeout_seconds, 0.5)
+    if not attend.session.joined.is_set() and not attend.session.closed.is_set():
+        print("  >>> Admit Saras now (leave the teammates waiting)")
+    await wait_until(lambda: attend.session.joined.is_set() or attend.session.closed.is_set(), settings.join_timeout_seconds, 0.5)
+    if attend.session.closed.is_set():
+        raise DemoError("Saras did not get into the meeting.")
+    print("  Saras is in.")
+
+
 async def run_demo(settings: Settings, url: str, script_path: Path, update_path: Path, guest: bool = True) -> int:
     from .cli import attend_url
     from .meet import GoogleMeetAdapter
@@ -231,27 +244,34 @@ async def run_demo(settings: Settings, url: str, script_path: Path, update_path:
                                            on_start=on_start, speak_anyway=True))
     attend = await started
     try:
-        print("Saras is asking to join: click Admit for it in Meet.")
-        await wait_until(lambda: attend.session.joined.is_set() or attend.session.closed.is_set(),
-                         settings.join_timeout_seconds, 0.5)
-        if attend.session.closed.is_set():
-            raise DemoError("Saras did not get into the meeting.")
-        # One teammate at a time: admitting two bots at the same moment can break one of them (ui_element_not_found).
+        # Every bot takes a couple of minutes to start and knock, so start them all now, together. Admitting two at
+        # the same moment can break one (ui_element_not_found), so they are admitted one at a time, in order.
+        for ad in actors.values():
+            await asyncio.sleep(2.0)
+            await ad.join(url, JoinMode.GUEST)
+        order = " -> ".join(["Saras", *actors])
+        print(f"Saras and the teammates are starting (each takes about 2 minutes to knock).\n"
+              f"Admit them ONE AT A TIME, in this order, when this window says so: {order}")
+        await self_admit(attend, settings)
         for i, name in enumerate(list(actors)):
             for attempt in (1, 2):
                 ad = actors[name]
                 if attempt == 2:
                     ad = GoogleMeetAdapter(actor_settings(settings, i + len(actors)))  # a fresh bot on a new audio port
-                    ad.bot_name = name
-                    ad.lightweight = True
+                    ad.bot_name, ad.lightweight = name, True
                     actors[name] = ad
-                await ad.join(url, JoinMode.GUEST)
-                print(f"  {name} is asking to join: click Admit for {name}" + (" again" if attempt == 2 else ""))
+                    await ad.join(url, JoinMode.GUEST)
+                    print(f"  {name} is starting again (about 2 minutes)...")
+                await wait_until(lambda: ad.last_status in (Status.WAITING_TO_BE_ADMITTED, Status.JOINED, Status.FAILED,
+                                                            Status.ENDED) or attend.session.closed.is_set(), 300, 0.5)
+                if ad.last_status is Status.WAITING_TO_BE_ADMITTED:
+                    print(f"  >>> Admit {name} now")
                 await wait_until(lambda: ad.last_status in (Status.JOINED, Status.FAILED, Status.ENDED)
                                  or attend.session.closed.is_set(), 300, 0.5)
                 if attend.session.closed.is_set():
                     raise DemoError("Saras has left the meeting.")
                 if ad.last_status is Status.JOINED:
+                    print(f"  {name} is in.")
                     await asyncio.sleep(2.0)  # let it settle before the next one
                     break
                 print(f"  {name} could not join ({ad.last_reason or ad.last_status.value}).")
