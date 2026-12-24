@@ -14,7 +14,8 @@ saras demo https://meet.google.com/abc-defg-hij
 1. The teammates' voices are made first, on your computer: macOS's built-in `say` (Veena and Rishi are Indian
    English voices; add them in System Settings > Accessibility > Spoken Content > System Voice > Manage Voices),
    or Kokoro on other systems (`pip install -e ".[local]"`).
-2. Saras and each teammate ask to join: click **Admit** for all of them.
+2. Saras asks to join first: click **Admit**. Then each teammate asks, one at a time: admit each when the terminal says so
+   (admitting two bots at the same moment can break one of them). A teammate that fails is tried once more.
 3. Saras introduces itself and voices its answers ahead (about 30 seconds), then the script starts.
 4. Lines marked `who = "you"` are printed in the terminal for you to say. The script waits for you (up to 30 s).
 5. At the end the teammates leave, then Saras leaves and sends the briefing.

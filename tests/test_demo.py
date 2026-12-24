@@ -52,9 +52,19 @@ async def test_director_waits_for_saras_after_questions():
             return Handle()
 
     attendant = SimpleNamespace(_speaking=False, _tasks=set(), is_self=lambda n: False)
-    attend = SimpleNamespace(attendant=attendant, record=SimpleNamespace(said=said, transcript=[]))
+    import asyncio as _a
+    attend = SimpleNamespace(attendant=attendant, record=SimpleNamespace(said=said, transcript=[]),
+                             session=SimpleNamespace(closed=_a.Event()))
     script = Script([Actor("Priya"), Actor("Arjun")],
                     [Line("Priya", "Saras, update?", wait_for_saras=True), Line("Arjun", "Thanks.", pause_s=0)],
                     voices={"0": [b""], "1": [b""]})
     await Director(script, {"Priya": Bot("Priya"), "Arjun": Bot("Arjun")}, attend, "Ada", answer_timeout=2).run()
     assert events == [("bot", "Priya"), ("saras",), ("bot", "Arjun")]
+
+
+def test_voice_falls_back_to_one_that_is_installed():
+    from saras.demo import pick_say_voice
+    assert pick_say_voice(("Veena", "Samantha"), {"Samantha", "Daniel"}) == "Samantha"
+    assert pick_say_voice(("Veena",), {"Daniel"}) == ""
+    s = load_script(ROOT / DEFAULT_SCRIPT, "Ada")
+    assert s.actors[0].say_voice[0] == "Veena" and len(s.actors[0].say_voice) > 1

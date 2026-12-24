@@ -35,7 +35,7 @@ class DemoError(RuntimeError):
 @dataclass(frozen=True)
 class Actor:
     name: str
-    say_voice: str = ""  # macOS voice, e.g. "Veena" (Indian English); "" = the system default
+    say_voice: tuple[str, ...] = ()  # macOS voices to try in order, e.g. ("Veena", "Samantha"); none: the default
     kokoro_voice: str = "af_heart"
 
 
@@ -59,7 +59,10 @@ def load_script(path: Path, owner_name: str) -> Script:
     if not path.is_file():
         raise DemoError(f"No demo script at {path}. Run this from the saras-ai folder, or pass --script.")
     data = tomllib.loads(path.read_text(encoding="utf-8"))
-    actors = [Actor(a["name"], a.get("say_voice", ""), a.get("kokoro_voice", "af_heart")) for a in data.get("actor", [])]
+    def voices(v) -> tuple[str, ...]:
+        return tuple([v] if isinstance(v, str) and v else (v or []))
+
+    actors = [Actor(a["name"], voices(a.get("say_voice")), a.get("kokoro_voice", "af_heart")) for a in data.get("actor", [])]
     if not actors:
         raise DemoError(f"{path} has no [[actor]] entries.")
     names = {a.name for a in actors}
@@ -85,6 +88,10 @@ def _say_voices() -> set[str]:
     return {ln.split("  ")[0].strip() for ln in out.splitlines() if ln.strip()}
 
 
+def pick_say_voice(wanted: tuple[str, ...], available: set[str]) -> str:
+    return next((v for v in wanted if v in available), "")
+
+
 def render_with_say(text: str, voice: str, available: set[str]) -> bytes:
     from .wav import read_wav_16k_mono
 
@@ -103,10 +110,11 @@ async def render_voices(script: Script) -> None:
     use_say = platform.system() == "Darwin" and shutil.which("say") is not None
     if use_say:
         available = _say_voices()
+        chosen = {a.name: pick_say_voice(a.say_voice, available) for a in script.actors}
         for a in script.actors:
-            if a.say_voice and a.say_voice not in available:
-                print(f"  (voice {a.say_voice!r} is not installed for {a.name}: using the default voice. Add it in "
-                      "System Settings > Accessibility > Spoken Content > System Voice > Manage Voices)")
+            if a.say_voice and chosen[a.name] != a.say_voice[0]:
+                print(f"  ({a.name}: voice {a.say_voice[0]!r} is not installed, using {chosen[a.name] or 'the default voice'}. "
+                      "Add it in System Settings > Accessibility > Spoken Content > System Voice > Manage Voices)")
     else:
         try:
             from .speech.local import LocalSpeechService
@@ -119,7 +127,7 @@ async def render_voices(script: Script) -> None:
             continue
         a = by_name[ln.who]
         if use_say:
-            pcm = await asyncio.to_thread(render_with_say, ln.text, a.say_voice, available)
+            pcm = await asyncio.to_thread(render_with_say, ln.text, chosen[a.name], available)
             script.voices[str(i)] = [pcm]
         else:  # pragma: no cover - needs Kokoro
             kokoro.voice = a.kokoro_voice
@@ -180,6 +188,9 @@ class Director:
 
     async def run(self) -> None:
         for i, ln in enumerate(self.script.lines):
+            if self.attend.session.closed.is_set():
+                print("Saras has left: stopping the script.")
+                return
             said_before, heard_before = len(self.attend.record.said), len(self.attend.record.transcript)
             if ln.who == "you":
                 print(f"\n>>> YOUR LINE, say it now: \"{ln.text}\"\n", flush=True)
@@ -219,36 +230,36 @@ async def run_demo(settings: Settings, url: str, script_path: Path, update_path:
                                            on_start=on_start, speak_anyway=True))
     attend = await started
     try:
-        print("Saras is joining. Teammates are joining as guests: click Admit for each of them in Meet.")
-        for n, ad in enumerate(actors.values()):
-            await asyncio.sleep(4.0 if n else 2.0)  # one at a time: Meet is happier with spaced-out guests
-            await ad.join(url, JoinMode.GUEST)
-            print(f"  {ad.bot_name} is asking to join")
-        await wait_until(lambda: attend.session.joined.is_set(), settings.join_timeout_seconds, 0.5)
-        retried: set[str] = set()
-        loop = asyncio.get_running_loop()
-        deadline = loop.time() + 300
-        while not all(ad.last_status is Status.JOINED for ad in actors.values()):
-            if loop.time() > deadline:
-                missing = [n for n, ad in actors.items() if ad.last_status is not Status.JOINED]
-                raise DemoError(f"Not admitted within 5 minutes: {', '.join(missing)}.")
-            for i, (name, ad) in enumerate(list(actors.items())):
-                if ad.last_status in (Status.FAILED, Status.ENDED):
-                    if name in retried:
-                        raise DemoError(f"{name} could not join twice: {ad.last_reason or ad.last_status.value}. "
-                                        "See the log above; often Docker needs more memory (docs/demo.md).")
-                    retried.add(name)
-                    print(f"  {name} could not join ({ad.last_reason or ad.last_status.value}). Trying again...")
-                    try:
-                        await ad.leave()
-                    except Exception:
-                        pass
-                    await ad.client.close()
-                    fresh = GoogleMeetAdapter(actor_settings(settings, i + len(actors)))  # a new audio port
-                    fresh.bot_name = name
-                    actors[name] = fresh
-                    await fresh.join(url, JoinMode.GUEST)
-            await asyncio.sleep(0.5)
+        print("Saras is asking to join: click Admit for it in Meet.")
+        await wait_until(lambda: attend.session.joined.is_set() or attend.session.closed.is_set(),
+                         settings.join_timeout_seconds, 0.5)
+        if attend.session.closed.is_set():
+            raise DemoError("Saras did not get into the meeting.")
+        # One teammate at a time: admitting two bots at the same moment can break one of them (ui_element_not_found).
+        for i, name in enumerate(list(actors)):
+            for attempt in (1, 2):
+                ad = actors[name]
+                if attempt == 2:
+                    ad = GoogleMeetAdapter(actor_settings(settings, i + len(actors)))  # a fresh bot on a new audio port
+                    ad.bot_name = name
+                    actors[name] = ad
+                await ad.join(url, JoinMode.GUEST)
+                print(f"  {name} is asking to join: click Admit for {name}" + (" again" if attempt == 2 else ""))
+                await wait_until(lambda: ad.last_status in (Status.JOINED, Status.FAILED, Status.ENDED)
+                                 or attend.session.closed.is_set(), 300, 0.5)
+                if attend.session.closed.is_set():
+                    raise DemoError("Saras has left the meeting.")
+                if ad.last_status is Status.JOINED:
+                    await asyncio.sleep(2.0)  # let it settle before the next one
+                    break
+                print(f"  {name} could not join ({ad.last_reason or ad.last_status.value}).")
+                try:
+                    await ad.leave()
+                except Exception:
+                    pass
+                await ad.client.close()
+            else:
+                raise DemoError(f"{name} could not join twice. Often Docker needs more memory (docs/demo.md).")
         print("Everyone is in. Waiting for Saras to introduce itself and voice its answers...")
         await wait_until(lambda: attend.attendant._intro_spoken and not attend.attendant._speaking, 60)
         if attend._prefetch_task is not None:
@@ -266,7 +277,7 @@ async def run_demo(settings: Settings, url: str, script_path: Path, update_path:
             await ad.client.close()
         if not attend.session.closed.is_set():
             await attend.session.close("demo over")
-    await saras
+        await saras  # Saras leaves and sends the briefing, however the demo ended
     return 0
 
 

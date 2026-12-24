@@ -8,12 +8,12 @@ title = "Saras demo standup"
 
 [[actor]]
 name = "Priya"
-say_voice = "Veena"
+say_voice = ["Veena", "Samantha"]
 kokoro_voice = "af_heart"
 
 [[actor]]
 name = "Arjun"
-say_voice = "Rishi"
+say_voice = ["Rishi", "Daniel", "Fred"]
 kokoro_voice = "am_michael"
 
 [[line]]
