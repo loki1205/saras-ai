@@ -25,10 +25,6 @@ who = "Arjun"
 say = "Morning! Yesterday I finished the payment retry logic. Today I'm writing tests for it. No blockers."
 
 [[line]]
-who = "you"
-say = "Hi everyone, sorry, I'm in another meeting at the same time today."
-
-[[line]]
 who = "Priya"
 say = "Thanks Arjun. Saras, what's {owner}'s update?"
 wait_for_saras = true
@@ -54,6 +50,10 @@ say = "Saras, how did the login fix go?"
 wait_for_saras = true
 
 [[line]]
+who = "you"
+say = "Thanks Saras, that's all from me. Thanks everyone."
+
+[[line]]
 who = "Priya"
-say = "Great, thanks Saras. That's everyone. Have a good day, all!"
+say = "Great, thanks all. That's everyone. Have a good day!"
 pause_s = 2.0
