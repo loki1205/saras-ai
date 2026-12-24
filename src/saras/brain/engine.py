@@ -8,6 +8,7 @@ event loop clock.
 from __future__ import annotations
 
 import asyncio
+import collections
 import re
 import time
 from collections.abc import Awaitable, Callable
@@ -76,6 +77,7 @@ class Attendant:
         self._since: dict[str, float] = {}
         self.spoke_until = -1e9  # recording time when Saras last stopped speaking (its own echo comes after)
         self.spoke_until_wall = 0.0  # the same, in real time
+        self.spoken_spans: collections.deque = collections.deque(maxlen=20)  # (start, end) real times Saras spoke
         self._stages: dict[float, dict[str, float]] = {}  # per reply, keyed by when the utterance ended: for the timing log
         self._names = re.compile(r"\b(?:%s)\b" % "|".join(re.escape(n) for n in owner.display_names or (owner.name,)), re.I)
 
@@ -369,6 +371,7 @@ class Attendant:
             self._handle = None
             self.spoke_until = self.clock()
             self.spoke_until_wall = time.time()
+            self.spoken_spans.append((self._speak_wall, self.spoke_until_wall))
         said.interrupted = handle.stopped
         if first and ended_at is not None:
             said.latency_s = round(first[0] - ended_at, 3)

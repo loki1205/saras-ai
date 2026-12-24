@@ -6,6 +6,7 @@ Built on Story 1's adapter (audio, captions, `speak()`/`stop()`) and Story 2's s
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import collections
 import os
 import time
@@ -38,6 +39,9 @@ def read_text(path: Path | str | None) -> str:
     return ""
 
 
+ECHO_S = 1.5  # Saras's voice comes back through Meet this much later, at most
+
+
 class Attend:
     def __init__(self, adapter: MeetingAdapter, speech: SpeechService, llm: LLM, settings: Settings,
                  update: str = "", notes: str = "", context: str = "", segmenter: VadSegmenter | None = None,
@@ -49,6 +53,7 @@ class Attend:
         self.segmenter = segmenter or VadSegmenter()
         self.segmenter.on_pause = self._on_pause
         self._early: dict[int, asyncio.Future] = {}
+        self._relabels: set[asyncio.Task] = set()
         self._recent: collections.deque = collections.deque(maxlen=6)  # (wall time it ended, text) of recent lines
         self.router = None  # quick answers: set below once the update is known
         self.caption_wait = caption_wait
@@ -294,40 +299,57 @@ class Attend:
         end = wall_cut - tail
         return end - (seg.end - seg.start), end
 
-    def _speaker(self, seg: SpeechSegment, wall: tuple[float, float] | None) -> str:
-        caps = list(self._captions)
-        if wall is not None and caps and caps[-1].start > 1e9:  # Meet's captions carry the real time
-            # The audio's own clock drifts behind on a busy machine (dropped frames), and then it matches the
-            # wrong caption, often Saras's own. The real time at which the line ended does not drift.
-            lo, hi = wall[0] - 0.7, wall[1] + 0.7
-            # Someone else's caption overlapping this line wins over Saras's own: Saras's earlier words can
-            # still be on screen while the next person asks a question.
-            others = [c for c in caps if not self.attendant.is_self(c.speaker)
-                      and (min(hi, c.end) - max(lo, c.start) >= 0.2 or lo <= c.start <= hi)]
-            if others and all(c.end <= c.start + 0.2 for c in others):  # just started: no length yet
-                return min(others, key=lambda c: abs(c.start - lo)).speaker
-            who = match_speaker(lo, hi, others) if others else match_speaker(lo, hi, caps)
-            if who != UNKNOWN or abs(wall[1] - seg.end) > 2.0:
-                return who
-        return match_speaker(seg.start, seg.end, caps)
+    def _own_voice(self, wall: tuple[float, float]) -> bool:
+        """Saras's own voice comes back in the mixed audio. Saras knows exactly when it spoke, so a line that
+        falls mostly within its own speaking time (plus the trip through Meet) is its own: no caption needed."""
+        att = self.attendant
+        spans = list(att.spoken_spans)
+        if att._speaking:
+            spans.append((att._speak_wall, time.time() + 1.0))
+        dur = max(0.1, wall[1] - wall[0])
+        for start, end in spans:
+            overlap = min(wall[1], end + ECHO_S) - max(wall[0], start)
+            if overlap >= 0.5 * dur:
+                return True
+        return False
 
-    async def _speaker_waiting(self, seg: SpeechSegment, wall: tuple[float, float] | None, max_wait: float = 2.5) -> str:
-        """Who said this line. Transcription is now faster than Meet's captions (they come every second or so,
-        a little late), so a line that looks like Saras's own or nobody's waits briefly for its caption. Saras
-        only counts as the speaker if it was actually speaking then."""
-        who = self._speaker(seg, wall)
-        if wall is None or self.attendant._speaking or not (who == UNKNOWN or self.attendant.is_self(who)):
-            return who
+    def _speaker(self, seg: SpeechSegment, wall: tuple[float, float] | None) -> str:
+        """Who said this line, decided at once. Meet's captions arrive a second or two after the words, so
+        the decision never waits for them: Saras's own voice is known from its own speaking times, and
+        anyone else is named only by a caption that started during this line (else "Unknown" for now;
+        _relabel fills the name in when the caption arrives)."""
+        caps = list(self._captions)
+        if wall is None or not (caps and caps[-1].start > 1e9):  # no real-time captions: the audio clock
+            if wall is not None and self._own_voice(wall):
+                return self.settings.owner.bot_display_name
+            return match_speaker(seg.start, seg.end, caps)
+        if self._own_voice(wall):
+            return self.settings.owner.bot_display_name
+        lo, hi = wall
+        started_here = [c for c in caps if not self.attendant.is_self(c.speaker) and lo - 0.6 <= c.start <= hi]
+        if started_here:
+            return min(started_here, key=lambda c: abs(c.start - lo)).speaker
+        return UNKNOWN
+
+    async def _relabel(self, u: Utterance, wall: tuple[float, float], wait_s: float = 4.0) -> None:
+        """Put the right name on a line once its caption arrives (for the transcript and the briefing)."""
         loop = asyncio.get_running_loop()
-        end = loop.time() + max_wait
+        end = loop.time() + wait_s
         while loop.time() < end:
-            await asyncio.sleep(0.2)
-            again = self._speaker(seg, wall)
-            if again != UNKNOWN and not self.attendant.is_self(again):
-                return again
-        if self.attendant.is_self(who) and wall[0] > self.attendant.spoke_until_wall + 1.5:
-            return UNKNOWN  # Saras had stopped well before: not its voice
-        return who
+            await asyncio.sleep(0.3)
+            lo, hi = wall
+            # the audio can reach Saras a little late, so allow captions that started up to 1.5 s earlier
+            found = [c for c in list(self._captions) if not self.attendant.is_self(c.speaker) and lo - 1.5 <= c.start <= hi]
+            if found:
+                name = min(found, key=lambda c: abs(c.start - lo)).speaker
+                for i, x in enumerate(self.record.transcript):
+                    if x is u:
+                        self.record.transcript[i] = dataclasses.replace(u, speaker=name)
+                for entries in (self.record.deferred, self.record.requests):
+                    for i, e in enumerate(entries):
+                        if e.speaker == UNKNOWN and u.text in e.item:
+                            entries[i] = dataclasses.replace(e, speaker=name) if dataclasses.is_dataclass(e) else e
+                return
 
     def _route_text(self, text: str, wall: tuple[float, float] | None) -> str:
         """This line plus the pieces just before it: a pause can split "Is anything blocking" from "Ada?"."""
@@ -358,7 +380,7 @@ class Attend:
                 kind = self.router.route(self._route_text(text, wall), self._others())
                 if kind:
                     kind_known = True
-                    who = await self._speaker_waiting(seg, wall)
+                    who = self._speaker(seg, wall)
                     if not self.attendant.is_self(who):
                         answered = self.attendant.quick(kind, text, who, cut)
                         acked = kind == "acknowledge"
@@ -367,7 +389,7 @@ class Attend:
                 self._recent.append((wall[1], text))
                 if answered:
                     self._recent.clear()
-            u = Utterance(await self._speaker_waiting(seg, wall, max_wait=0.0 if kind_known else 2.5), text,
+            u = Utterance(self._speaker(seg, wall), text,
                           tr.language, seg.start, seg.end)
             if prev is not None:
                 await asyncio.wait({prev})
@@ -380,5 +402,9 @@ class Attend:
                     self.attendant.on_utterance(u, listen_only=True)  # kept (unless paused or notes are off), not answered
                 return
             self.attendant.on_utterance(u, ended_at=cut, listen_only=answered, acknowledged=acked)
+            if u.speaker == UNKNOWN and wall is not None:
+                t = asyncio.ensure_future(self._relabel(u, wall))
+                self._relabels.add(t)
+                t.add_done_callback(self._relabels.discard)
         finally:
             done.set_result(None)

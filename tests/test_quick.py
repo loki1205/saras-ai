@@ -155,17 +155,6 @@ async def test_the_watcher_notices_update_and_note_changes(tmp_path, settings, m
     assert any(c == "ctx" for _, c in calls)
 
 
-async def test_speaker_is_found_by_real_time_when_the_audio_clock_lags(fake, make_adapter, tmp_path):
-    from saras.speech.types import SpeechSegment
-    from saras.types import Caption
-    a = await make_adapter()
-    att = Attend(a, FakeSpeechService([]), ScriptedLLM(), a.settings, update=UPDATE, meetings_dir=tmp_path / "m")
-    att._captions.append(Caption("Priya", "Saras, what's the update?", 1_798_106_709.0, 1_798_106_712.0))
-    seg = SpeechSegment(b"", 1_798_106_680.0, 1_798_106_683.0)  # the audio clock is ~29 s behind
-    assert att._speaker(seg, None) == "Unknown"
-    assert att._speaker(seg, (1_798_106_709.2, 1_798_106_712.2)) == "Priya"
-
-
 async def test_a_question_split_by_a_pause_is_routed_whole(fake, make_adapter, tmp_path, owner):
     a = await make_adapter()
     att = Attend(a, FakeSpeechService([]), ScriptedLLM(), dataclasses.replace(a.settings, quick_answers=True),
@@ -199,28 +188,6 @@ def test_copied_secrets_lose_quotes_and_carriage_returns(tmp_path):
     assert s.gemini_api_key == "abc123" and s.attendee_api_key == "k"
 
 
-async def test_real_time_wins_when_the_audio_clock_has_drifted(fake, make_adapter, tmp_path):
-    from saras.speech.types import SpeechSegment
-    from saras.types import Caption
-    a = await make_adapter()
-    att = Attend(a, FakeSpeechService([]), ScriptedLLM(), a.settings, update=UPDATE, meetings_dir=tmp_path / "m")
-    att._captions.append(Caption("Saras (Ada's AI assistant)", "it is now merged", 1_798_117_587.0, 1_798_117_590.0))
-    att._captions.append(Caption("Arjun", "Is anything blocking Ada?", 1_798_117_606.0, 1_798_117_608.0))
-    seg = SpeechSegment(b"", 1_798_117_587.7, 1_798_117_589.4)  # audio clock ~18 s behind: matches Saras's caption
-    assert att._speaker(seg, (1_798_117_606.3, 1_798_117_608.0)) == "Arjun"
-
-
-async def test_another_speaker_beats_sarass_lingering_caption(fake, make_adapter, tmp_path):
-    from saras.speech.types import SpeechSegment
-    from saras.types import Caption
-    a = await make_adapter()
-    att = Attend(a, FakeSpeechService([]), ScriptedLLM(), a.settings, update=UPDATE, meetings_dir=tmp_path / "m")
-    att._captions.append(Caption(a.settings.owner.bot_display_name, "while waiting on keys", 1_798_118_082.1, 1_798_118_086.0))
-    att._captions.append(Caption("Arjun", "Is anything blocking Ada?", 1_798_118_086.4, 1_798_118_087.0))
-    seg = SpeechSegment(b"", 1_798_118_069.6, 1_798_118_071.4)
-    assert att._speaker(seg, (1_798_118_085.4, 1_798_118_087.2)) == "Arjun"
-
-
 async def test_a_late_caption_of_the_question_does_not_stop_saras(settings):
     import time as _t
     from saras.brain.engine import Attendant
@@ -238,28 +205,46 @@ async def test_a_late_caption_of_the_question_does_not_stop_saras(settings):
     assert stopped == ["Priya"]
 
 
-async def test_a_line_waits_for_its_late_caption_instead_of_being_called_sarass(fake, make_adapter, tmp_path):
+async def _att(make_adapter, tmp_path):
+    a = await make_adapter()
+    return a, Attend(a, FakeSpeechService([]), ScriptedLLM(), a.settings, update=UPDATE, meetings_dir=tmp_path / "m")
+
+
+async def test_sarass_own_voice_is_known_from_when_it_spoke(fake, make_adapter, tmp_path):
     from saras.speech.types import SpeechSegment
     from saras.types import Caption
-    a = await make_adapter()
-    att = Attend(a, FakeSpeechService([]), ScriptedLLM(), a.settings, update=UPDATE, meetings_dir=tmp_path / "m")
-    att._captions.append(Caption(a.settings.owner.bot_display_name, "waiting on keys", 1_798_118_520.0, 1_798_118_524.5))
-    att.attendant.spoke_until_wall = 1_798_118_523.5
-    seg = SpeechSegment(b"", 1_798_118_508.1, 1_798_118_509.6)
+    a, att = await _att(make_adapter, tmp_path)
+    att._captions.append(Caption("Priya", "earlier line", 1_798_118_000.0, 1_798_118_003.0))
+    att.attendant.spoken_spans.append((1_798_118_010.0, 1_798_118_016.0))
+    seg = SpeechSegment(b"", 50.0, 56.5)  # the audio clock is far off: it does not matter
+    assert att._speaker(seg, (1_798_118_010.6, 1_798_118_017.1)) == a.settings.owner.bot_display_name
+
+
+async def test_someone_else_is_never_called_saras_and_late_captions_fill_the_name_in(fake, make_adapter, tmp_path):
+    from saras.speech.types import SpeechSegment, Utterance
+    from saras.types import Caption
+    a, att = await _att(make_adapter, tmp_path)
+    att._captions.append(Caption(a.settings.owner.bot_display_name, "the docs", 1_798_118_082.0, 1_798_118_086.0))
+    att.attendant.spoken_spans.append((1_798_118_080.0, 1_798_118_084.0))
+    seg = SpeechSegment(b"", 69.6, 71.4)
+    wall = (1_798_118_086.4, 1_798_118_088.2)  # Arjun asks just after Saras: his caption is not here yet
+    assert att._speaker(seg, wall) == "Unknown"
+    u = Utterance("Unknown", "Is anything blocking Ada?", "en", seg.start, seg.end)
+    att.record.add_utterance(u)
 
     async def caption_arrives():
-        await asyncio.sleep(0.4)  # Meet's caption shows up after the transcription
-        att._captions.append(Caption("Arjun", "Is anything blocking Ada?", 1_798_118_525.0, 1_798_118_525.0))
+        await asyncio.sleep(0.5)
+        att._captions.append(Caption("Arjun", "Is anything blocking Ada?", 1_798_118_086.5, 1_798_118_088.0))
     asyncio.ensure_future(caption_arrives())
-    assert await att._speaker_waiting(seg, (1_798_118_524.8, 1_798_118_526.3)) == "Arjun"
+    await att._relabel(u, wall, wait_s=2)
+    assert att.record.transcript[-1].speaker == "Arjun"
 
 
-async def test_a_line_long_after_saras_stopped_is_not_sarass(fake, make_adapter, tmp_path):
+async def test_the_previous_speakers_caption_is_not_used_for_a_new_line(fake, make_adapter, tmp_path):
     from saras.speech.types import SpeechSegment
     from saras.types import Caption
-    a = await make_adapter()
-    att = Attend(a, FakeSpeechService([]), ScriptedLLM(), a.settings, update=UPDATE, meetings_dir=tmp_path / "m")
-    att._captions.append(Caption(a.settings.owner.bot_display_name, "the docs", 1_000_000_000.0, 1_000_000_010.0))
-    att.attendant.spoke_until_wall = 1_000_000_003.0
-    seg = SpeechSegment(b"", 1_000_000_008.0, 1_000_000_009.0)
-    assert await att._speaker_waiting(seg, (1_000_000_008.0, 1_000_000_009.0), max_wait=0.3) == "Unknown"
+    a, att = await _att(make_adapter, tmp_path)
+    att._captions.append(Caption("Priya", "Good morning, Arjun first", 1_798_118_040.0, 1_798_118_045.0))
+    seg = SpeechSegment(b"", 1.0, 4.0)
+    assert att._speaker(seg, (1_798_118_045.5, 1_798_118_049.9)) == "Unknown"  # Arjun's caption is still coming
+

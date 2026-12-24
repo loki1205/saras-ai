@@ -80,7 +80,7 @@ def pytest_collection_modifyitems(items):
         def limit(fn):
             @_functools.wraps(fn)
             async def limited(*args, **kwargs):
-                return await _asyncio.wait_for(fn(*args, **kwargs), ASYNC_TEST_LIMIT_SECONDS)
+                return await _asyncio.wait_for(fn(*args, **kwargs), getattr(fn, "async_limit", ASYNC_TEST_LIMIT_SECONDS))
             limited._saras_limited = True
             return limited
 

@@ -158,9 +158,12 @@ async def wait_until(cond, timeout: float, step: float = 0.1) -> bool:
 class Director:
     """Plays the script: each teammate's line through its own bot, then (when asked) waits for Saras."""
 
-    def __init__(self, script: Script, actors: dict, attend, owner_name: str, answer_timeout: float = 25.0):
+    def __init__(self, script: Script, actors: dict, attend, owner_name: str, answer_timeout: float = 25.0,
+                 you=None):
         self.script, self.actors, self.attend, self.owner_name = script, actors, attend, owner_name
         self.answer_timeout = answer_timeout
+        self.you = you  # rehearsals: a coroutine function that says your line for you
+        self.missed: list[str] = []  # questions Saras did not answer
 
     def _saras_busy(self) -> bool:
         a = self.attend.attendant
@@ -172,6 +175,7 @@ class Director:
         started = await wait_until(lambda: len(rec.said) > said_before, self.answer_timeout)
         if not started:
             log.info("demo: Saras did not answer, going on")
+            self.missed.append(self._current)
             return
         await wait_until(lambda: not self._saras_busy(), 60)
         await asyncio.sleep(0.8)
@@ -202,8 +206,11 @@ class Director:
                 return
             said_before, heard_before = len(self.attend.record.said), len(self.attend.record.transcript)
             since = time.time()
+            self._current = ln.text
             if ln.who == "you":
                 print(f"\n>>> YOUR LINE, say it now: \"{ln.text}\"\n", flush=True)
+                if self.you is not None:
+                    asyncio.ensure_future(self.you(ln.text))
                 await self.wait_for_you(heard_before, since)
             else:
                 print(f"  {ln.who}: {ln.text}", flush=True)
