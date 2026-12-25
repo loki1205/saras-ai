@@ -8,6 +8,7 @@ never promises anything on your behalf, and emails you what you missed.</p>
 
 <p align="center">
 <a href="#quick-start">Quick start</a> ·
+<a href="#watch-it">Watch it</a> ·
 <a href="#see-it-in-action">See it in action</a> ·
 <a href="#how-it-works">How it works</a> ·
 <a href="docs/demo.md">Run the demo</a> ·
@@ -18,6 +19,13 @@ never promises anything on your behalf, and emails you what you missed.</p>
 
 Saras (सरस) is a local app: it runs on your own computer, with your own accounts, and costs a few dollars a month
 at most (Gemini's paid tier; the GPU fits in Modal's free monthly credit). Clone it, run the setup, and it is yours.
+
+## Watch it
+
+[![Watch Saras in a real standup](docs/images/video-thumb.jpg)](docs/videos/saras-demo.mp4)
+
+<sub>A real Google Meet standup: two teammates ask questions, Saras answers in a cloned voice and defers the
+deadline question. Click to play.</sub>
 
 ## What it does
 
