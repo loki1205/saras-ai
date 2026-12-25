@@ -2,7 +2,7 @@
 
 `saras demo` runs a 1-2 minute standup for showing Saras off. Two pretend teammates (Priya and Arjun) join the
 call as extra bots and say their lines; Saras joins as usual and answers for real: instant answers from
-`update.md`, Gemini for the rest, your cloned voice. You are in the call too and say one line.
+`update.md`, Gemini for the rest, your cloned voice. You can be in the call too; you have no lines (add `who = "you"` lines to a copy of the script if you want some).
 
 Run it in a GitHub Codespace ([docs/codespaces.md](codespaces.md)). On an Apple Silicon Mac the bots are slow and
 drop audio, because Attendee's Chrome is built for Intel and has to be translated.
@@ -30,7 +30,6 @@ Then, for real:
 
    It checks everything again and starts the GPU itself if it is not running (1-3 minutes).
 3. Admit **Saras**, then **Priya**, then **Arjun**, one at a time, when the terminal says `>>> Admit ... now`.
-4. Near the end, when the terminal shows **YOUR LINE**, say it.
 5. At the end everyone leaves and Saras emails the briefing.
 
 ## What the script asks, and what Saras answers
@@ -42,7 +41,6 @@ Then, for real:
 | Priya: "What is (you) working on today?" | your Today line, instantly |
 | Priya: "Can (you) finish the API docs by Friday?" | "I'll pass that to (you)" (never promises) |
 | Arjun: "How did the login fix go?" | "Let me check.", then Gemini's answer from your update |
-| You: "Thanks Saras, that's all from me." | (Priya wraps up) |
 
 ## update.md
 

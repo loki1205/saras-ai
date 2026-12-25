@@ -14,7 +14,7 @@ def test_the_shipped_script_loads_with_the_owners_name():
     assert [a.name for a in s.actors] == ["Priya", "Arjun"]
     assert any("over to you" in ln.text for ln in s.lines)
     assert all("{owner}" not in ln.text for ln in s.lines)
-    assert sum(ln.wait_for_saras for ln in s.lines) >= 4
+    assert sum(ln.wait_for_saras for ln in s.lines) >= 4 and all(ln.who != "you" for ln in s.lines)
 
 
 def test_unknown_speakers_are_refused(tmp_path):
