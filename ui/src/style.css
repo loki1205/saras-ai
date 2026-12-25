@@ -12,7 +12,7 @@ main { max-width: 760px; margin: 0 auto; padding: 12px; }
 h1 { font-size: 1.3rem; margin: 8px 0 12px; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 12px; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.row > .grow { flex: 1; min-width: 0; }
+.row > .grow { flex: 1 1 220px; min-width: 0; }
 .muted { color: var(--muted); font-size: 0.9rem; }
 .error { color: var(--warn); }
 button, select, input, textarea { font: inherit; color: inherit; }

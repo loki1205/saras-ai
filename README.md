@@ -1,159 +1,163 @@
-# Saras
+<p align="center"><img src="docs/images/hero.jpg" alt="Saras answering in a Google Meet standup, with its live page on a phone" width="100%"></p>
 
-An AI stand-in for meetings you can't attend. Saras joins the call as your assistant, follows every speaker, speaks in your cloned voice when the meeting turns to you, and emails you a briefing afterwards.
+<h1 align="center">Saras</h1>
 
-- PRD: https://claude.ai/artifact/GXpvvB2smRvCVKRe5cE6oA
-- Saras is a **local app**: it runs on your own computer. Anyone can use it by cloning this repo and running the setup with their own accounts (see `docs/quick-start.md`).
-- **Setting it up:** `OWNER-SETUP.md` lists every account, setting and secret in one place.
-- Stories are planned one at a time and built from handoffs: see `handoffs/README.md`.
+<p align="center"><b>Your AI stand-in for standups.</b><br>
+It joins the Google Meet call, gives your update in your own cloned voice, answers questions about your work,<br>
+never promises anything on your behalf, and emails you what you missed.</p>
 
-## What it does (v1)
+<p align="center">
+<a href="#quick-start">Quick start</a> ·
+<a href="#see-it-in-action">See it in action</a> ·
+<a href="#how-it-works">How it works</a> ·
+<a href="docs/demo.md">Run the demo</a> ·
+<a href="OWNER-SETUP.md">Every setting</a>
+</p>
 
-- Joins Google Meet, Zoom or Teams calls you've marked, and introduces itself as your AI assistant ("Saras, <your name>'s AI assistant")
-- Gives your update when it's your turn or someone asks, prepared from your GitHub activity and your notes (`saras note`)
-- Answers questions about your work, including ones that don't use your name
-- Defers politely when unsure, never agrees to deadlines, tasks or decisions
-- Stops talking when interrupted
-- Emails you a summary, action items and follow-ups after the call (`saras briefing show|resend`)
+---
 
-## What it doesn't do (v1)
+Saras (सरस) is a local app: it runs on your own computer, with your own accounts, and costs a few dollars a month
+at most (Gemini's paid tier; the GPU fits in Modal's free monthly credit). Clone it, run the setup, and it is yours.
 
-Phone calls, video or an avatar, live suggestions to you, or anything outside your work.
+## What it does
 
-## Stack
+- **Joins your meetings.** Invite Saras's Google account to a Google Meet call (or schedule one by link) and it joins on
+  time, introduces itself as your AI assistant, and follows every speaker.
+- **Gives your update in your voice.** It prepares the update an hour ahead from your GitHub activity and your notes
+  (`saras note "..."`), and speaks it in a voice cloned from a short recording of you.
+- **Answers questions about your work**, including ones that don't use your name ("what's he on today?"). The usual
+  standup questions are answered instantly from clips voiced ahead of time.
+- **Never commits for you.** Deadlines, tasks and decisions get "Good question. I'll pass that on to you and get back
+  to them", and land at the top of your briefing.
+- **Knows its place.** It stays quiet when the talk is between others, stops when someone talks over it, chimes in at
+  most a few times, and becomes a silent notetaker if you join the call yourself.
+- **Emails you a briefing** two minutes after the call: what needs you, a summary, everything it said and why, others'
+  action items, and the full transcript attached.
+- **Lets you take over at any time:** pause it, stop the notes or make it leave, from its local page, your phone, the
+  meeting chat or out loud ("Saras, you can leave").
+
+## See it in action
+
+### A rehearsal of the demo standup
+
+`saras demo --rehearse` plays a scripted standup against Saras in a simulated call with the real call's timing problems
+(late captions, a drifting audio clock, its own voice coming back), using the real Gemini brain. The standup questions
+come back in about 0.1 s from clips voiced ahead; the request to commit to Friday is deferred.
+
+<img src="docs/images/terminal.jpg" alt="saras demo --rehearse: every question answered, REHEARSAL PASSED" width="100%">
+
+### The briefing in your inbox
+
+<img src="docs/images/briefing.jpg" alt="The briefing email: Needs you, Summary, What Saras said, Others' action items" width="62%">
+
+### Its own page, on your computer and your phone
+
+Upcoming meetings (skip one, choose how Saras joins, make it notetaker-only), the update it will give (edit, regenerate
+or cancel it), your notes and blockers, and a live view of the call with **Pause**, **Stop notes** and **Leave**.
+
+<img src="docs/images/pages.jpg" alt="Upcoming, Update, Notes and Live pages" width="100%">
+
+<img src="docs/images/phones.jpg" alt="The Live, Upcoming and Briefing pages on a phone" width="100%">
+
+<sub>Screenshots of Saras's real page and email, from a local run with sample meetings and notes. The terminal is a
+condensed `saras demo --rehearse` run.</sub>
+
+## How it works
+
+```mermaid
+flowchart LR
+    Meet["Google Meet call"] <--> Attendee["Attendee bot<br/>(Docker, your computer)"]
+    Attendee -- "call audio + captions" --> Saras["Saras<br/>(your computer)"]
+    Saras -- "your cloned voice" --> Attendee
+    Saras <--> GPU["Whisper + Chatterbox<br/>(Modal GPU, scales to zero)"]
+    Saras <--> Gemini["Gemini Flash<br/>(what to say)"]
+    Work["GitHub activity + your notes"] --> Saras
+    Saras --> Mail["Briefing email (Gmail)"]
+```
 
 | Part | Choice | Runs on |
 | --- | --- | --- |
-| Joining calls | Attendee, self-hosted in Docker | Your own computer |
-| Pipeline | Pipecat (Python) | Your own computer |
-| Speech-to-text | Whisper | Modal T4 GPU (free credits) |
-| Your voice | Chatterbox Turbo, cloned | Modal T4 GPU (free credits) |
-| Dev voice | Kokoro | Laptop CPU |
-| Thinking | Gemini Flash, paid tier | Google API |
+| Joining calls | [Attendee](https://github.com/attendee-labs/attendee), self-hosted in Docker | Your computer (or a free GitHub Codespace) |
+| Speech to text | Whisper large-v3-turbo (faster-whisper) | Modal T4 GPU, free monthly credit |
+| Your voice | Chatterbox Turbo, cloned from a 15-25 s recording | Modal T4 GPU, free monthly credit |
+| Thinking | Gemini Flash, paid tier | Google API, fractions of a cent per meeting |
+| Who said what | Google Meet's own captions | Free |
 | Briefing | Gmail SMTP | Free |
+| Local page | FastAPI + React, on `localhost:8787` | Your computer |
 
-## Setup guides
+Saras listens only to the meetings it is sent to, keeps its data on your computer, and its page answers only on
+localhost. A budget guard stops the GPU before Modal's free credit runs out, and a per-meeting cap limits Gemini spend.
 
-Step by step, from a fresh computer to Saras joining your meetings on its own, with a check at the end of each stage:
+## Quick start
+
+You need Python 3.12, Docker, ffmpeg, and accounts for Gemini, Modal and a Gmail for Saras.
+[OWNER-SETUP.md](OWNER-SETUP.md) lists every account, setting and secret in one place.
+
+```bash
+git clone https://github.com/loki1205/saras-ai && cd saras-ai
+./setup.sh                  # Windows: .\setup.ps1 — installs Saras, builds Attendee, creates .env and saras.toml
+source .venv/bin/activate   # Windows: .\.venv\Scripts\Activate.ps1
+saras attendee up           # starts Attendee and makes its API key
+saras init                  # a short wizard, one account at a time; skip and resume any time
+saras voice set my-voice.m4a
+saras doctor                # everything green? if not, each problem comes with its fix
+saras attend https://meet.google.com/abc-defg-hij --guest
+```
+
+Step-by-step guides, from a fresh computer to Saras joining meetings on its own:
 
 | Your computer | Guide |
 | --- | --- |
 | Windows 10 or 11 | [docs/setup/windows.md](docs/setup/windows.md) |
 | macOS (Intel or Apple Silicon) | [docs/setup/mac.md](docs/setup/mac.md) |
 | Linux (and WSL) | [docs/setup/linux.md](docs/setup/linux.md) |
+| Any, in the browser | [GitHub Codespaces](docs/codespaces.md): a free Intel machine; best on Apple Silicon Macs |
 
-Every account, setting and secret is listed in [OWNER-SETUP.md](OWNER-SETUP.md).
+Attendee's bot runs a Chrome built for Intel. On Apple Silicon Macs it is translated and can drop audio, so run the
+bots in a Codespace there.
 
-## Quick start
+## Try the demo
 
-Saras runs on your own computer, with your own accounts. Already know your way around? The short version is below; the full walkthrough is in the setup guides above.
-
-```bash
-git clone <this repo> && cd saras-ai
-./setup.sh                  # Windows: .\setup.ps1. Checks Python 3.12, Docker and ffmpeg; installs Saras; builds Attendee; creates .env and saras.toml
-source .venv/bin/activate   # Windows: .\.venv\Scripts\Activate.ps1
-saras attendee up
-saras init                  # a short wizard: one account at a time, each checked as you enter it; skip and resume any time
-saras doctor                # everything green? if not, each problem comes with its fix
-saras test-call https://meet.google.com/abc-defg-hij --guest
-saras service install       # start Saras when you log in
-```
-
-Windows, macOS and Linux are supported, and the tests run on all three. On Apple Silicon Macs, Attendee's Chrome bot runs under emulation, which may be slow. Account guides: `docs/accounts.md`. Phone access (optional, via Tailscale): `docs/phone-access.md`. Problems: `docs/troubleshooting.md`.
-
-Saras keeps your computer awake while a meeting is due within 10 minutes or under way, and emails you if a meeting was missed because the computer was off. `saras update` pulls the latest code and keeps your settings and notes; `saras backup` and `saras restore` save and bring back notes, settings and the voice-sample record (never keys). Saras never listens beyond your computer.
-
-## Joining layer (Story 1)
+A 1-2 minute scripted standup: two pretend teammates join as bots and ask questions; Saras answers for real.
 
 ```bash
-saras test-call https://meet.google.com/abc-defg-hij       # see docs/attendee.md for Attendee details
-pytest                                                     # no network, uses a fake Attendee
+saras demo --rehearse                               # 2 minutes, no meeting: must say REHEARSAL PASSED
+saras demo https://meet.google.com/abc-defg-hij     # checks everything, starts the GPU, then runs it live
 ```
 
-Commands: `saras join <url> [--guest]`, `saras say <wav>`, `saras leave`, `saras test-call <url>`, `saras attendee up|down`.
+Admit Saras, Priya and Arjun when the terminal says so. Details and the script: [docs/demo.md](docs/demo.md).
 
-## Speech (Story 2)
+## Everyday commands
 
-```bash
-saras voice set my-voice.wav && saras warm      # see docs/speech.md for Modal setup
-saras echo-call https://meet.google.com/abc-defg-hij [--local]
-saras cool                                       # stop the GPU now; `saras usage` shows the month's spend
-```
+| Command | What it does |
+| --- | --- |
+| `saras daemon` | Runs in the background: accepts invites, prepares, joins, emails briefings |
+| `saras service install` | Starts the daemon when you log in |
+| `saras note "..."` · `saras note --blocker "..."` | Tell Saras something for your next update |
+| `saras prepare` | Write today's `update.md` (Yesterday / Today / Blockers) from GitHub and your notes |
+| `saras upcoming` · `saras skip next` | What Saras will attend; skip one |
+| `saras attend <meet-link> --guest` | Send Saras into a call now |
+| `saras chat` | Talk to Saras's brain by typing: no meeting, no GPU |
+| `saras briefing show latest` | The last briefing |
+| `saras warm` · `saras cool` · `saras usage` | Start or stop the GPU; this month's spend |
+| `saras eval --fake` | ~30 scripted standups with rule checks (what CI runs) |
+| `saras update` · `saras backup` · `saras restore` | Keep up to date; save and restore notes and settings |
 
-## The brain (Story 3)
+The local page is at http://localhost:8787 while the daemon runs.
 
-```bash
-saras attend https://meet.google.com/abc-defg-hij --guest         # see docs/brain.md
-```
+## Documentation
 
-## Work context (Story 4)
+[Accounts](docs/accounts.md) · [Attendee](docs/attendee.md) · [Speech and voice](docs/speech.md) ·
+[The brain](docs/brain.md) · [Work context](docs/work-context.md) · [Auto-join](docs/auto-join.md) ·
+[Briefing](docs/briefing.md) · [Live controls](docs/live-controls.md) · [Phone access](docs/phone-access.md) ·
+[Evals](docs/evals.md) · [Troubleshooting](docs/troubleshooting.md)
 
-```bash
-saras repos add owner/name       # the only repos Saras reads (token: SARAS_GITHUB_TOKEN, read-only)
-saras note "if the deploy comes up, say infra is blocking it"
-saras note --blocker "waiting on the API keys"   # stays until: saras note --clear <id>
-saras prepare [--for 10:00]      # writes update.md (Yesterday / Today / Blockers); `saras context` shows what the brain knows
-```
+## How it was built
 
-See `docs/work-context.md`.
-
-## Calendar and auto-join (Story 6)
-
-Invite Saras's Google account to a Google Meet meeting and leave `saras daemon` running. Saras accepts the invite, prepares the update an hour ahead, warms the GPU three minutes ahead, joins on time, takes part, leaves and emails the briefing. If you join the meeting yourself, Saras becomes a silent notetaker.
-
-```bash
-saras calendar connect          # once: sign in as Saras's Google account (see OWNER-SETUP.md, C7)
-saras daemon                    # keep it running; jobs survive a restart
-saras upcoming                  # what Saras will attend, and what it skipped and why
-saras schedule <meet-url> 10:30 # a meeting you cannot invite Saras to
-saras skip <code|title|next>    # do not attend one meeting
-```
-
-See `docs/auto-join.md`.
-
-## Email briefing (Story 5)
-
-At the end of `saras attend` the briefing is built from the meeting record, saved in `~/.saras/briefings/` and emailed from Saras's Gmail: **Needs you**, summary, what Saras said, others' action items, with the full transcript attached. Always English; sent within about 2 minutes.
-
-```bash
-saras briefing show [meeting|latest]     # print it
-saras briefing resend [meeting|latest]   # send it again (a failed send retries for 30 minutes first)
-```
-
-See `docs/briefing.md`.
-
-## Evals (Story 8)
-
-```bash
-saras eval --fake            # free: ~30 scripted standups, scripted fake LLM, rule checks (what CI runs)
-saras eval                   # real Gemini, text only (a few cents); also judges whether replies answer the question
-saras eval --audio           # voiced speakers through the full pipeline on Modal (refused if it would pass the GPU budget)
-saras eval capture <meeting> # turn a kept meeting into a scenario draft, names replaced (needs eval_capture on)
-```
-
-Reports with a comparison to the previous run land in `evals/reports/`. See `docs/evals.md`.
-
-## Local install (Story 9)
-
-`setup.sh` / `setup.ps1`, `saras init`, `saras doctor`, `saras service install|uninstall|status`, `saras update`, `saras backup`, `saras restore`. See `docs/quick-start.md`.
+Saras was planned as nine stories (joining layer, speech, brain, work context, briefing, auto-join, review page,
+evals, local install), each built from a handoff in [`handoffs/`](handoffs/README.md) and merged when its tests passed.
+Over 500 tests run on Linux, macOS and Windows, including two end-to-end rehearsals of the demo in a simulated meeting.
 
 ## Licence
 
-MIT, see `LICENSE`.
-
-## Stories
-
-| # | Story | Phase | Hours |
-| --- | --- | --- | --- |
-| 1 | Joining layer | 1. Core | 25 |
-| 2 | Speech on Modal | 1. Core | 25 |
-| 3 | Conversation brain | 1. Core | 35 |
-| 4 | Work context | 1. Core | 20 |
-| 5 | Email briefing | 1. Core | 10 |
-| 6 | Calendar and auto-join | 2. Daily use | 15 |
-| 7 | Review page and voice setup | 2. Daily use | 15 |
-| 8 | Evals | 2. Daily use | 15 |
-| 9 | Local install and setup | 2. Daily use | 10 |
-
-
-**Demo:** `saras demo <meet-link>` runs a scripted 1-2 minute standup with pretend teammates and Saras answering for real. See [docs/demo.md](docs/demo.md). On an Apple Silicon Mac, run it in a free GitHub Codespace: [docs/codespaces.md](docs/codespaces.md).
+MIT, see [LICENSE](LICENSE).

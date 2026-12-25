@@ -84,8 +84,15 @@ def _int(v) -> int | None:
 
 def known_needs(record: MeetingRecord) -> list[NeedsYou]:
     items = []
+    requests = {id(d) for d in record.requests}
+    seen: set[tuple[str, str]] = set()
     for kind, source in (("question", record.deferred), ("request", record.requests)):
         for d in source:
+            if kind == "question" and (id(d) in requests or d.kind == "commitment_request"):
+                continue  # a deferred request is listed once, as a request
+            if (d.item, d.speaker) in seen:
+                continue
+            seen.add((d.item, d.speaker))
             idx = find_line(record, d)
             u = record.transcript[idx] if idx is not None else None
             items.append(NeedsYou(who=d.speaker or "Someone", ask=d.item, kind=kind, line=idx,
