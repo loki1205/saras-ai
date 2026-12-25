@@ -31,7 +31,7 @@ VOICE_PATH = "/voice/voice.wav"
 WHISPER_MODEL = os.environ.get("SARAS_WHISPER_MODEL", "large-v3-turbo")
 WHISPER_BEAM = int(os.environ.get("SARAS_WHISPER_BEAM", "1") or 1)
 # Shown in the logs so you can tell which version of the speech app is running.
-PROTOCOL_NOTE = "natural voice, v8"
+PROTOCOL_NOTE = "voice reload, v9"
 
 
 def _download_models() -> None:
@@ -105,6 +105,9 @@ class Speech:
         if not path:
             return False
         try:
+            if time.monotonic() - getattr(self, "_reloaded", 0.0) > 60:  # see a new `saras voice set`
+                voice_volume.reload()
+                self._reloaded = time.monotonic()
             mtime = os.path.getmtime(path)
             if mtime != getattr(self, "_voice_mtime", None):
                 self.tts.prepare_conditionals(path)
