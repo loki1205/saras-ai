@@ -192,7 +192,7 @@ class Director:
             caps = [c for c in list(self.attend._captions) if c.start >= since - 1.0]
             return any(is_you(c.speaker) for c in caps) or any(is_you(u.speaker) for u in rec.transcript[heard_before:])
         said_before = len(rec.said)
-        if not await wait_until(you_spoke, 30):
+        if not await wait_until(you_spoke, 60):
             log.info("demo: did not hear you, going on")
         await asyncio.sleep(2.5)  # your last words, and a moment for Saras to decide whether to answer
         if len(rec.said) > said_before or self._saras_busy():
@@ -213,7 +213,9 @@ class Director:
                     asyncio.ensure_future(self.you(ln.text))
                 await self.wait_for_you(heard_before, since)
             else:
-                await wait_until(lambda: not self.attend.attendant._speaking, 30)  # nobody talks over Saras
+                if self.attend.attendant._speaking:  # nobody talks over Saras, and a natural beat after it
+                    await wait_until(lambda: not self.attend.attendant._speaking, 30)
+                    await asyncio.sleep(0.8)
                 print(f"  {ln.who}: {ln.text}", flush=True)
                 handle = await self.actors[ln.who].speak(self.script.voices[str(i)])
                 await handle.wait()
@@ -359,7 +361,8 @@ async def rehearse(settings: Settings, script_path: Path, update_path: Path) -> 
     lines = Lines()
     meeting = SimMeeting(settings.owner.bot_display_name, settings.owner.name, [a.name for a in script.actors], lines,
                          caption_delay=2.0, audio_drift_s=-20.0, audio_delay_s=0.3)
-    speech = SimSpeech(lines)
+    first = settings.owner.name.split()[0]
+    speech = SimSpeech(lines, mishear={"Saras": "Sarah's", first: first[:3] + "ch" + first[4:] if len(first) > 4 else first})
     speech.on_speak = lambda text: print(f"      Saras: {text}", flush=True)
     llm = GeminiLLM(settings.require_gemini_key(), settings.gemini_model, fallback_model=settings.gemini_fallback_model)
     attend = Attend(meeting, speech, llm, settings, update=spoken_update(update_path),

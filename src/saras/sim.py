@@ -81,15 +81,19 @@ class Lines:
 class SimSpeech(SpeechService):
     """Exact transcription by tone; Saras's speech is a tone 60 ms per character (capped), like a real voice."""
 
-    def __init__(self, lines: Lines, transcribe_s: float = 0.4):
+    def __init__(self, lines: Lines, transcribe_s: float = 0.4, mishear: dict[str, str] | None = None):
         self.lines, self.transcribe_s = lines, transcribe_s
+        self.mishear = mishear or {}  # e.g. {"Saras": "Sarah's"}: how real speech recognition gets names wrong
         self.spoken: list[str] = []
         self.prompt = ""
         self.on_speak = None  # rehearsals print what Saras says
 
     async def transcribe(self, pcm: bytes, **_) -> Transcription:
         await asyncio.sleep(self.transcribe_s)
-        return Transcription(self.lines.text(pcm), "en")
+        text = self.lines.text(pcm)
+        for right, wrong in self.mishear.items():
+            text = text.replace(right, wrong)
+        return Transcription(text, "en")
 
     async def speak(self, text: str) -> AsyncIterator[bytes]:
         self.spoken.append(text)

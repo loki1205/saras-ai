@@ -23,7 +23,7 @@ async def test_chat_answers_typed_lines_quickly_and_through_the_brain(settings):
     record = await run_chat(settings, ScriptedLLM(brain), UPDATE, "", read, out.append)
     text = "\n".join(out)
     assert "Saras: Yesterday, Ada finished the login fix. Today, Ada is on the API docs. No blockers." in text
-    assert "Saras: I'll pass that to Ada Example." in text  # the request, deferred at once
-    assert "Saras: Let me check." in text and "Saras: Ada hasn't said; I'll pass that on." in text
+    assert "Saras: Good question. I'll pass that on to Ada Example and get back to you." in text  # the request, deferred at once
+    assert "Saras: Good question, one sec." in text and "Saras: Ada hasn't said; I'll pass that on." in text
     assert record.transcript[1].speaker == "Divya"  # the last speaker carries over
     assert record.requests and "Friday" in record.requests[0].item

@@ -28,6 +28,7 @@ from .cost import CostTracker, MeteredLLM
 from ..live import LiveControl, parse_chat_command, parse_spoken_command
 from .engine import Attendant, introduction
 from .guards import ChimeGuard, CommitmentChecker, deferral
+from .quick import naturalize
 from .llm import LLM
 from .record import MeetingRecord
 
@@ -104,12 +105,14 @@ class Attend:
             if self.router is not None:
                 from ..work.update import CANCELLED_UPDATE
                 from .quick import from_update
-                self.quick_answers = from_update(update, CANCELLED_UPDATE)
-                self.attendant.quick_answers = self.quick_answers
-                self.router.answers = self.quick_answers
-                if self._prefetch_task is not None:  # standing in already: voice the new clips now
-                    missing = [t for t in self.quick_answers.lines() if t not in self._voice_cache]
-                    self._prefetch_task = asyncio.create_task(self._prefetch(missing))
+                plain = from_update(update, CANCELLED_UPDATE)
+                self.quick_answers = plain
+                self.attendant.quick_answers = plain
+                self.router.answers = plain
+                if self._prefetch_task is not None:  # standing in already: make and voice the new clips now
+                    async def again():
+                        await self._use_answers(await naturalize(self.attendant.brain.llm, self.settings.owner.name, plain))
+                    self._prefetch_task = asyncio.create_task(again())
             self.attendant.update_given = False  # a new update can be given again
             log.info("update changed during the meeting: Saras uses the new one from now on")
         if context is not None and context != self.attendant.brain.context:
@@ -118,14 +121,23 @@ class Attend:
 
     def _prefetch_fixed_lines(self) -> None:
         if self._prefetch_task is None:
-            lines = [deferral(self.settings.owner)]
-            if self.router is not None:
-                if self.router.acknowledge:
-                    lines.append(self.attendant.acknowledgement)
-                lines += self.quick_answers.lines()
-            if not self.attendant._intro_spoken:
-                lines.insert(0, introduction(self.settings.owner))
-            self._prefetch_task = asyncio.create_task(self._prefetch(lines))
+            self._prefetch_task = asyncio.create_task(self._prepare_lines())
+
+    async def _prepare_lines(self) -> None:
+        """Voice ahead the lines Saras says word for word; the update in words a person would use."""
+        first = [introduction(self.settings.owner)] if not self.attendant._intro_spoken else []
+        first.append(deferral(self.settings.owner))
+        if self.router is not None and self.router.acknowledge:
+            first.append(self.attendant.acknowledgement)
+        await self._prefetch(first)
+        if self.router is not None:
+            await self._use_answers(await naturalize(self.attendant.brain.llm, self.settings.owner.name, self.quick_answers))
+
+    async def _use_answers(self, answers) -> None:
+        self.quick_answers = answers
+        self.attendant.quick_answers = answers
+        self.router.answers = answers
+        await self._prefetch([t for t in answers.lines() if t not in self._voice_cache])
 
     async def _prefetch(self, lines: list[str]) -> None:
         for line in lines:
@@ -375,7 +387,7 @@ class Attend:
             # Answer at once from what is ready, before waiting for captions or for earlier lines: only when
             # Saras is not talking and this is not the tail of its own voice.
             answered = acked = kind_known = False
-            if (self.router is not None and seg.start > self.attendant.spoke_until + 0.3
+            if (self.router is not None
                     and self.attendant.can_answer_now() and not parse_spoken_command(text)):
                 kind = self.router.route(self._route_text(text, wall), self._others())
                 if kind:
@@ -385,12 +397,12 @@ class Attend:
                         answered = self.attendant.quick(kind, text, who, cut)
                         acked = kind == "acknowledge"
             await asyncio.sleep(self.caption_wait)  # captions trail the audio a little
-            if wall is not None:
+            speaker = self._speaker(seg, wall)
+            if wall is not None and not self.attendant.is_self(speaker):  # Saras's own words never join a question
                 self._recent.append((wall[1], text))
                 if answered:
                     self._recent.clear()
-            u = Utterance(self._speaker(seg, wall), text,
-                          tr.language, seg.start, seg.end)
+            u = Utterance(speaker, text, tr.language, seg.start, seg.end)
             if prev is not None:
                 await asyncio.wait({prev})
             log.info("utterance %.1f-%.1fs lang=%s speaker=%s chars=%d (transcribed in %.2fs%s)", u.start, u.end, u.language,

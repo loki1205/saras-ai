@@ -542,3 +542,11 @@ def test_languages_setting_is_read(tmp_path):
     cfg.write_text('[owner]\nname = "Ada"\n[speech]\nlanguages = ["EN", "hi"]\nwhisper_model = "large-v3"\n', encoding="utf-8")
     s = load_settings(str(cfg))
     assert s.languages == ("en", "hi") and s.whisper_model == "large-v3"
+
+
+def test_replies_are_voiced_in_whole_pieces():
+    from saras.speech.sentences import natural_chunks
+    assert natural_chunks("Hi there, all good.") == ["Hi there, all good."]
+    assert natural_chunks("One thing. Two things.") == ["One thing. Two things."]
+    assert natural_chunks("One. Two. Three.") == ["One.", "Two. Three."]
+    assert natural_chunks("") == []

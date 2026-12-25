@@ -12,13 +12,14 @@ English only: other languages simply go the normal (LLM) way.
 
 from __future__ import annotations
 
+import difflib
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 
 from ..settings import Owner
 
-ACKNOWLEDGEMENT = "Let me check."
+ACKNOWLEDGEMENT = "Good question, one sec."
 
 _LABEL = re.compile(r"^\s*(?:[-*]\s*)?(yesterday|today|blockers?)\s*[:\-–]\s*(.+?)\s*$", re.I)
 _NO_BLOCKERS = re.compile(r"^(none|no(ne)?\.?|nothing|n/?a|no blockers?)\.?$", re.I)
@@ -121,13 +122,24 @@ class Router:
         self._pronoun = re.compile(r"\b(he|his|him|he's|she|her|hers|she's|they|them|their)\b", re.I)
 
     def addressed(self, text: str, others: Iterable[str] = ()) -> bool:
-        if self._owner_re.search(text):
+        if self._owner_re.search(text) or self._sounds_like_us(text):
             return True
         if not self._pronoun.search(text):
             return False
         other_names = _first_names(others) - self._owner_names
         low = text.casefold()
         return not any(re.search(rf"\b{re.escape(n)}\b", low) for n in other_names if len(n) > 1)
+
+    def _sounds_like_us(self, text: str) -> bool:
+        """Speech recognition often mishears the names: "Saras" as "Sarah's", "Ada" as "Aida"."""
+        targets = {"saras", *(n for n in self._owner_names if " " not in n and len(n) >= 3)}
+        for word in re.findall(r"[A-Za-z']+", text):
+            w = word.lower().replace("'s", "s").replace("'", "")
+            for t in targets:
+                if (len(w) >= len(t) - 1 and len(w) >= 3 and w[0] == t[0]
+                        and difflib.SequenceMatcher(None, w, t).ratio() >= 0.75):
+                    return True
+        return False
 
     def route(self, text: str, others: Iterable[str] = ()) -> str | None:
         text = (text or "").strip()
@@ -150,3 +162,57 @@ class Router:
         if kind and self.answers.update:  # asked for a part the update does not label: give it whole
             return "update"
         return "acknowledge" if self.acknowledge else None
+
+
+# ---- sounding like a person -------------------------------------------------------------------------------
+
+NATURAL_SYSTEM = """You turn a standup update into lines a friendly colleague would say out loud, in the third
+person about {name} (for example "{name} wrapped up the login fix yesterday"). Warm, relaxed, natural rhythm,
+contractions. Keep every fact exactly; add nothing, guess nothing. No labels such as "Blockers:", no lists.
+Return JSON with string keys: "update" (all of it, 2 or 3 short sentences), "yesterday", "today", "blockers"
+(one sentence each; empty string when the original has no such line)."""
+
+_STOP = {"with", "that", "this", "from", "have", "been", "will", "they", "their", "about", "into", "today",
+         "yesterday", "blockers", "blocker", "currently", "still", "also", "just", "there", "which"}
+
+
+def _content(text: str) -> tuple[set[str], set[str]]:
+    words = re.findall(r"[A-Za-z0-9][A-Za-z0-9'-]*", text)
+    names = {w.lower() for w in words[1:] if w[0].isupper() or any(ch.isdigit() for ch in w)}
+    rest = {w.lower() for w in words if len(w) >= 4} - _STOP - names
+    return names, rest
+
+
+def keeps_the_facts(original: str, rewritten: str) -> bool:
+    """A rewrite is used only if it keeps every name and number, and most of the other words."""
+    if not rewritten.strip():
+        return not original.strip()
+    names, rest = _content(original)
+    low = rewritten.lower()
+    if any(n.rstrip("'s") not in low for n in names):
+        return False
+    if not rest:
+        return True
+    kept = sum(1 for w in rest if w[:5] in low)
+    return kept / len(rest) >= 0.5
+
+
+async def naturalize(llm, owner_name: str, answers: QuickAnswers) -> QuickAnswers:
+    """Ask the LLM once for spoken versions of the update; keep the written ones wherever a rewrite fails."""
+    import json
+
+    if not answers.update or llm is None:
+        return answers
+    original = {"update": answers.update, "yesterday": answers.yesterday, "today": answers.today,
+                "blockers": answers.blockers}
+    try:
+        r = await llm.complete(NATURAL_SYSTEM.format(name=owner_name), json.dumps(original), max_tokens=400)
+        text = r.text if hasattr(r, "text") else str(r)
+        data = json.loads(text[text.index("{"): text.rindex("}") + 1])
+    except Exception:  # noqa: BLE001 - the written versions are fine too
+        return answers
+    out = {}
+    for k, v in original.items():
+        new = str(data.get(k) or "").strip() if isinstance(data, dict) else ""
+        out[k] = new if v and new and keeps_the_facts(v, new) else v
+    return QuickAnswers(out["update"], out["yesterday"], out["today"], out["blockers"])

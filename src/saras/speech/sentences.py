@@ -31,3 +31,13 @@ def quick_start(parts: list[str], longer_than: int = 60) -> list[str]:
     if cut == -1 or cut > len(first) - 15:
         return parts
     return [first[: cut + 1].strip(), first[cut + 1 :].strip(), *parts[1:]]
+
+
+def natural_chunks(text: str) -> list[str]:
+    """How a reply is voiced. Each piece is spoken with its own intonation, so cutting a reply into many short
+    pieces sounds robotic. Up to two sentences go in one piece; longer replies are the first sentence (so it
+    starts sooner), then the rest together."""
+    parts = split_sentences(text)
+    if len(parts) <= 2:
+        return [" ".join(parts)] if parts else []
+    return [parts[0], " ".join(parts[1:])]

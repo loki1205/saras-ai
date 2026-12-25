@@ -253,3 +253,16 @@ async def test_the_previous_speakers_caption_is_not_used_for_a_new_line(fake, ma
 def test_a_handover_with_someone_elses_update_gets_sarass_update(owner):
     line = "Morning! Yesterday I finished the payment retry logic. Today I'm writing tests for it. No blockers. Saras, over to you."
     assert router(owner).route(line) == "update"
+
+
+def test_misheard_names_still_count(owner):
+    r = router(owner)
+    assert r.route("Sarah's over to you?") == "update"
+    assert r.route("Sarah's, how did the login fix go?") == "acknowledge"
+    assert r.route("Saris, what is she working on today?") == "today"
+
+
+def test_misheard_short_names_count_but_similar_words_do_not(owner):
+    r = router(owner)
+    assert r.addressed("Is anything blocking Aida?")
+    assert not r.addressed("Is the data pipeline blocked?")  # "data" is not "Ada"

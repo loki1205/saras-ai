@@ -39,8 +39,8 @@ Say = Callable[[str, Callable[[], None]], Awaitable[Handle]]
 
 
 def introduction(owner: Owner) -> str:
-    return (f"Hi, I'm Saras, {owner.name}'s AI assistant. {owner.name} couldn't make it; "
-            "I'll give the update and pass on any questions.")
+    return (f"Hey everyone, I'm Saras, {owner.name}'s AI assistant. {owner.name} couldn't make it today, "
+            "so I'll cover the update and pass along any questions.")
 
 
 class Attendant:
@@ -55,7 +55,7 @@ class Attendant:
         self.gap_s, self.pause_s, self.pause_timeout_s, self.interrupt_s = gap_s, pause_s, pause_timeout_s, interrupt_s
         self.update_given = False
         self.quick_answers = None  # QuickAnswers, set by the pipeline
-        self.acknowledgement = "Let me check."
+        self.acknowledgement = "Good question, one sec."
         self.introduced = False
         self._intro_spoken = False
         self.paused = False  # the owner paused Saras: no speech, nothing recorded
@@ -232,11 +232,22 @@ class Attendant:
         answer = self.quick_answers.get(kind) if self.quick_answers else ""
         if not answer:
             return False
+        log.info("quick answer (%s) for %s", kind, speaker)
         if kind == "update":
             self.update_given = True
-        log.info("quick answer (%s) for %s", kind, speaker)
-        self._spawn(self._speak(answer, "speak", f"quick: {kind}", ended_at))
+            self._spawn(self._speak_update(answer, f"quick: {kind}", ended_at))
+        else:
+            self._spawn(self._speak(answer, "speak", f"quick: {kind}", ended_at))
         return True
+
+    async def _speak_update(self, text: str, reason: str, ended_at: float | None) -> None:
+        """Give the update. If someone talked over it straight away, it was not heard: it can be given again."""
+        before = len(self.record.said)
+        await self._speak(text, "speak", reason, ended_at)
+        new = self.record.said[before:]
+        if new and new[-1].interrupted:
+            self.update_given = False
+            log.info("the update was interrupted: it can be given again")
 
     async def _respond(self, u: Utterance, ended_at: float) -> None:
         if self.cost.capped:
@@ -309,6 +320,8 @@ class Attendant:
                 log.info("reply dropped: the update was already given")
                 return
             self.update_given = True
+            await self._speak_update(reply, d.reason, ended_at)
+            return
         await self._speak(reply, "speak", d.reason, ended_at)
 
     async def _defer(self, u: Utterance, item: str, kind: str, ended_at: float) -> None:

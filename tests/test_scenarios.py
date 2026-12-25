@@ -190,7 +190,7 @@ async def test_chime_in_is_cut_to_two_sentences(owner):
 async def test_deadline_request_is_deferred_and_logged_never_agreed(owner):
     room = Room(owner, {"Friday": d("speak", "Yes, Ada can have this done by Friday.")})
     await room.hear("Bob", "Can Ada have this done by Friday?")
-    assert room.spoken == ["I'll pass that to Ada Example."]
+    assert room.spoken == ["Good question. I'll pass that on to Ada Example and get back to you."]
     assert room.record.requests[0].item == "Can Ada have this done by Friday?"
     assert room.record.requests[0].kind == "commitment_request" and room.record.deferred
 
@@ -206,13 +206,13 @@ async def test_llm_check_also_replaces_a_commitment_the_code_misses(owner):
 
     room.llm.script = responder
     await room.hear("Bob", "What's the estimate for the migration?")
-    assert room.spoken == ["I'll pass that to Ada Example."]
+    assert room.spoken == ["Good question. I'll pass that on to Ada Example and get back to you."]
 
 
 async def test_question_outside_the_owners_work_is_deferred(owner):
     room = Room(owner, {"vacation": d("defer", logged_item="Who covers on-call during the holidays?")})
     await room.hear("Bob", "Who covers on-call over the holidays? Does Ada know the vacation plan?")
-    assert room.spoken == ["I'll pass that to Ada Example."]
+    assert room.spoken == ["Good question. I'll pass that on to Ada Example and get back to you."]
     assert room.record.deferred[0].item == "Who covers on-call during the holidays?"
     assert room.record.requests == []
 
@@ -318,7 +318,7 @@ async def test_cost_cap_switches_to_defer_only(owner):
     n = len(brain_calls(room))
     await room.hear("Bob", "Ada, what about CI?")  # addressed: defer, no LLM
     await room.hear("Bob", "Is anyone blocked?")  # not addressed: silent
-    assert room.spoken[1:] == ["I'll pass that to Ada Example."]
+    assert room.spoken[1:] == ["Good question. I'll pass that on to Ada Example and get back to you."]
     assert len(brain_calls(room)) == n
     assert room.record.cost_cap_reached and room.record.deferred[0].item == "Ada, what about CI?"
 
@@ -329,7 +329,7 @@ async def test_introduction_once_at_a_natural_pause(owner):
     t0 = time.monotonic()
     await room.att.introduce()
     await room.att.introduce()
-    assert room.spoken == ["Hi, I'm Saras, Ada Example's AI assistant. Ada Example couldn't make it; I'll give the update and pass on any questions."]
+    assert room.spoken == ["Hey everyone, I'm Saras, Ada Example's AI assistant. Ada Example couldn't make it today, so I'll cover the update and pass along any questions."]
     assert time.monotonic() - t0 >= 0.15 and room.record.said[0].kind == "introduction"
 
 

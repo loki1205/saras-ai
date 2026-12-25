@@ -21,7 +21,7 @@ def limit_sentences(text: str, n: int) -> str:
 
 
 def deferral(owner: Owner) -> str:
-    return f"I'll pass that to {owner.name}."
+    return f"Good question. I'll pass that on to {owner.name} and get back to you."
 
 
 class ChimeGuard:
@@ -65,7 +65,7 @@ COMMITMENT_PATTERNS = [re.compile(p, re.I) for p in [
 SAFE = re.compile(r"i'll pass that to|i will pass that to|will pass (?:that|this|it) (?:on )?to", re.I)
 
 CHECK_SYSTEM = """You check a reply an AI assistant is about to say in a meeting on behalf of its owner.
-Answer {"commits": true} if the reply accepts, agrees to or promises ANY deadline, task, estimate, meeting, decision or favour for the owner. Reporting work already done, or work the owner's update says is planned, is not a commitment. Passing a question on ("I'll pass that to ...") is not a commitment.
+Answer {"commits": true} if the reply accepts, agrees to or promises ANY deadline, task, estimate, meeting, decision or favour for the owner. Reporting work already done, or work the owner's update says is planned, is not a commitment. Passing a question on ("I'll pass that on to ...") is not a commitment.
 Answer {"commits": false} otherwise. Reply with JSON only."""
 
 

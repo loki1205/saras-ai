@@ -43,7 +43,7 @@ async def test_the_demo_script_is_answered_in_full(settings, tmp_path, caption_d
     lines = Lines()
     meeting = SimMeeting(settings.owner.bot_display_name, owner, [a.name for a in script.actors], lines,
                          caption_delay=caption_delay, audio_drift_s=drift, audio_delay_s=audio_delay)
-    speech = SimSpeech(lines)
+    speech = SimSpeech(lines, mishear={"Saras": "Sarah's", "Ada": "Aida"} if audio_delay else {})
     attend = Attend(meeting, speech, ScriptedLLM(brain), settings, update=UPDATE, meetings_dir=tmp_path / "m",
                     speak_anyway=True)
     run = asyncio.create_task(attend.run("https://meet.google.com/abc-defg-hij", JoinMode.GUEST))
@@ -66,7 +66,7 @@ async def test_the_demo_script_is_answered_in_full(settings, tmp_path, caption_d
     assert "Yesterday," in joined            # the update
     assert "Blockers:" in joined             # anything blocking
     assert "Today," in joined                # working on today
-    assert "I'll pass that to" in joined     # by Friday: deferred, never promised
+    assert "pass that on to" in joined     # by Friday: deferred, never promised
     assert "login fix went well" in joined   # the brain's own answer
     assert not any(s.interrupted for s in record.said), "Saras cut itself off"
     # Saras's own voice is always recognised as its own, and everyone else ends up with the right name

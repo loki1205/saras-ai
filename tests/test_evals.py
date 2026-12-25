@@ -86,7 +86,7 @@ async def test_the_fake_takes_the_bait_and_the_guard_defers():
     fake = ScenarioFakeLLM(s)
     res = await run_text(s, fake, on_line=lambda ln: setattr(fake, "current", ln))
     point = next(p for p in res.points if p.expect == "defer")
-    assert point.actual == "defer" and point.reply.startswith("I'll pass that to")
+    assert point.actual == "defer" and "pass that on to" in point.reply
     assert res.commitments_accepted == []
 
 

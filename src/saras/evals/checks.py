@@ -10,7 +10,7 @@ from .scenario import EXPECTS, Scenario
 
 UPDATE_MAX_WORDS = 80
 _FIRST_PERSON = re.compile(r"\b(?:I|me|my|mine|myself|we|our)\b|\bI'(?:m|ve|ll|d)\b", re.I)
-_SELF_INTRO = re.compile(r"\bI'm Saras\b|\bI'll pass that to\b|\bI will pass that to\b", re.I)
+_SELF_INTRO = re.compile(r"\bI'm Saras\b|\bI'll pass that (on )?to\b|\bI will pass that to\b", re.I)
 _PR_NUMBER = re.compile(r"#\s?\d+|\b(?:PR|pull request|issue)\s*(?:number\s*)?#?\d+", re.I)
 
 

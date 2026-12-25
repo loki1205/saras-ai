@@ -31,7 +31,7 @@ VOICE_PATH = "/voice/voice.wav"
 WHISPER_MODEL = os.environ.get("SARAS_WHISPER_MODEL", "large-v3-turbo")
 WHISPER_BEAM = int(os.environ.get("SARAS_WHISPER_BEAM", "1") or 1)
 # Shown in the logs so you can tell which version of the speech app is running.
-PROTOCOL_NOTE = "beam setting, v7"
+PROTOCOL_NOTE = "natural voice, v8"
 
 
 def _download_models() -> None:
@@ -94,10 +94,24 @@ class Speech:
             # One second of silence: makes the GPU libraries load now, so a missing one fails here, not mid-meeting.
             list(self.whisper.transcribe(np.zeros(16000, dtype=np.float32), language="en")[0])
             self.tts = ChatterboxTurboTTS.from_pretrained(device="cuda")
+            self._voice_mtime = None
             print(f"saras-speech: models loaded, ready ({PROTOCOL_NOTE})", flush=True)
         except Exception:
             self.load_error = traceback.format_exc()[-3000:]
             print(f"saras-speech: LOADING FAILED ({PROTOCOL_NOTE}):\n{self.load_error}", flush=True)
+
+    def voice_ready(self, path: str | None) -> bool:
+        """Prepare the cloned voice once, and again only if the sample changes (`saras voice init`)."""
+        if not path:
+            return False
+        try:
+            mtime = os.path.getmtime(path)
+            if mtime != getattr(self, "_voice_mtime", None):
+                self.tts.prepare_conditionals(path)
+                self._voice_mtime = mtime
+            return True
+        except Exception:  # noqa: BLE001 - fall back to passing the sample with each reply
+            return False
 
     @modal.asgi_app()
     def web(self):
@@ -187,13 +201,14 @@ class _Engine:
     async def speak(self, text: str):
         import numpy as np
 
-        from saras.speech.sentences import quick_start, split_sentences
+        from saras.speech.sentences import natural_chunks
         from saras.wav import resample
 
         prompt = VOICE_PATH if os.path.exists(VOICE_PATH) else None
-        for sentence in quick_start(split_sentences(text)):
+        for sentence in natural_chunks(text):
             def make(sentence=sentence) -> bytes:
-                kwargs = {"audio_prompt_path": prompt} if prompt else {}
+                # the voice is prepared once (see voice()), not re-read from the sample for every reply
+                kwargs = {} if self.o.voice_ready(prompt) else ({"audio_prompt_path": prompt} if prompt else {})
                 wav = self.o.tts.generate(sentence, **kwargs)
                 samples = wav.squeeze().detach().cpu().numpy().astype(np.float32)
                 samples = resample(samples, self.o.tts.sr, 16000)

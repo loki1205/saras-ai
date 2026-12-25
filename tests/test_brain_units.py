@@ -128,7 +128,7 @@ async def test_plain_status_questions_skip_the_slow_llm_check():
 
 
 def test_deferral_uses_owner(owner):
-    assert deferral(owner) == "I'll pass that to Ada Example."
+    assert deferral(owner) == "Good question. I'll pass that on to Ada Example and get back to you."
 
 
 # ---- cost ---------------------------------------------------------------------
