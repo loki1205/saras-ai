@@ -14,3 +14,4 @@ ui/node_modules/
 ui/dist/
 evals/reports/*-fake.*
 evals/captured/
+saras-backup-*.zip
